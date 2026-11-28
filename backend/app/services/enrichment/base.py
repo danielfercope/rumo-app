@@ -45,6 +45,12 @@ def digits(value) -> str:
     return "".join(ch for ch in str(value or "") if ch.isdigit())
 
 
+def for_log(value) -> str:
+    """Valor vindo de fora numa linha de log: sem quebras de linha, pra não
+    forjar outra linha (injeção em log)."""
+    return str(value).replace("\r", "").replace("\n", "")
+
+
 def blank_to_none(value):
     if isinstance(value, str):
         value = value.strip()

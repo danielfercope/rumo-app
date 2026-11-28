@@ -132,19 +132,21 @@ async def lifespan(app: FastAPI):
                 "e/ou GEOCODING_API_KEY estão vazios — sincronização das "
                 "carteiras não iniciada."
             )
-    yield
-    for task in (sync_task, carteira_task):
-        if task is not None:
-            task.cancel()
-    await asyncio.gather(
-        *(t for t in (sync_task, carteira_task) if t is not None),
-        return_exceptions=True,
-    )
-    await company_lookup_service.aclose()
-    await crm_service.aclose()
-    await geocoding_service.aclose()
-    await enrichment_service.aclose()
-    await postgrest_client.aclose()
+    try:
+        yield
+    finally:
+        for task in (sync_task, carteira_task):
+            if task is not None:
+                task.cancel()
+        await asyncio.gather(
+            *(t for t in (sync_task, carteira_task) if t is not None),
+            return_exceptions=True,
+        )
+        await company_lookup_service.aclose()
+        await crm_service.aclose()
+        await geocoding_service.aclose()
+        await enrichment_service.aclose()
+        await postgrest_client.aclose()
 
 
 app = FastAPI(title="rumo-backend", lifespan=lifespan)
