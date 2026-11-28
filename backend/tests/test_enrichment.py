@@ -9,7 +9,7 @@ from app import main
 from app.errors import CompanyNotInPortfolioError, CrmNotAvailableError, NotGroupMemberError
 from app.internal_token import mint_internal_token
 from app.services.enrichment import compras, google_places, receita, regional
-from app.services.enrichment.base import SourceNotFound, SourceUnavailable
+from app.services.enrichment.base import SourceNotFound, SourceUnavailable, for_log
 from app.services.enrichment.service import EnrichmentService
 
 CNPJ = "07175725000160"
@@ -629,3 +629,10 @@ async def test_ibge_traz_o_nome_oficial_com_acento():
     async with httpx.AsyncClient() as c:
         out = await regional.municipio(c, IBGE)
     assert out["nome_ibge"] == "Jaraguá do Sul (SC)"
+
+
+def test_for_log_nao_deixa_forjar_linha_de_log():
+    forjado = "123\r\nERROR: linha falsa"
+    assert for_log(forjado) == "123ERROR: linha falsa"
+    assert for_log(42) == "42"
+

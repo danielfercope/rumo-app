@@ -35,7 +35,7 @@ def _read(path: str):
         return json.load(f)
 
 
-async def cmd_select(args) -> int:
+async def cmd_select(args) -> None:
     municipios = receita.read_municipios(args.municipios)
     candidates: list[receita.Candidate] = []
     for path in args.estabelecimentos:
@@ -79,10 +79,9 @@ async def cmd_select(args) -> int:
     print("Por UF:", dict(sorted(by_uf.items(), key=lambda t: -t[1])))
     if len(final) < args.target:
         print(f"ATENÇÃO: só {len(final)} das {args.target} pedidas passaram nos filtros.")
-    return 0
 
 
-def cmd_label(args) -> int:
+def cmd_label(args) -> None:
     companies = [enrich.Company.from_json(x) for x in _read(args.inp)]
     labeled = labeling.label(
         companies, seed=args.seed, today=date.today(), client_rate=args.client_rate
@@ -96,7 +95,6 @@ def cmd_label(args) -> int:
           f"{labeling.ceiling_auc(labeled):.3f}")
     early = labeling.early_clients(labeled)
     print(f"Estágio A: {len(early)} clientes; o resto da carteira entra como lead.")
-    return 0
 
 
 def _token() -> str:
@@ -106,7 +104,7 @@ def _token() -> str:
     return token
 
 
-async def cmd_upload(args) -> int:
+async def cmd_upload(args) -> None:
     labeled = [labeling.Labeled.from_json(x) for x in _read(args.inp)]
     early = labeling.early_clients(labeled)
     chosen = labeled[: args.limit] if args.limit else labeled
@@ -122,7 +120,7 @@ async def cmd_upload(args) -> int:
     print(json.dumps(payloads[:2], ensure_ascii=False, indent=1))
     if not args.apply:
         print("\nDRY-RUN: nada foi enviado. Use --apply para criar no HubSpot.")
-        return 0
+        return
     seeder = hubspot.HubSpotSeeder(_token())
     try:
         created_props = await seeder.ensure_properties()
@@ -132,10 +130,9 @@ async def cmd_upload(args) -> int:
         print(f"Criadas {n} empresas (as já existentes no lote foram puladas).")
     finally:
         await seeder.aclose()
-    return 0
 
 
-async def cmd_relate(args) -> int:
+async def cmd_relate(args) -> None:
     labeled = [labeling.Labeled.from_json(x) for x in _read(args.inp)]
     early = labeling.early_clients(labeled)
     chosen = labeled[: args.limit] if args.limit else labeled
@@ -156,7 +153,7 @@ async def cmd_relate(args) -> int:
     print(json.dumps([{"contato": c, "negocio": d} for _, c, d in plan[:2]], ensure_ascii=False, indent=1))
     if not args.apply:
         print("\nDRY-RUN: nada foi enviado. Use --apply.")
-        return 0
+        return
     seeder = hubspot.HubSpotSeeder(_token())
     try:
         companies = await seeder.existing(args.lote)
@@ -171,23 +168,21 @@ async def cmd_relate(args) -> int:
         print(f"Criados {contacts} contatos e {deals} negócios (os que já existiam foram preservados).")
     finally:
         await seeder.aclose()
-    return 0
 
 
-async def cmd_promote(args) -> int:
+async def cmd_promote(args) -> None:
     labeled = [labeling.Labeled.from_json(x) for x in _read(args.inp)]
     targets = {x.company.cnpj: x.status for x in labeled}
     clients = sum(1 for s in targets.values() if s == "cliente")
     print(f"Estágio B: levar o lote '{args.lote}' ao status final ({clients} clientes).")
     if not args.apply:
         print("DRY-RUN: nada foi alterado. Use --apply.")
-        return 0
+        return
     seeder = hubspot.HubSpotSeeder(_token())
     try:
         print(f"Atualizadas {await seeder.set_status(args.lote, targets)} empresas.")
     finally:
         await seeder.aclose()
-    return 0
 
 
 CLIENT_STAGES = {"customer", "evangelist"}
@@ -213,7 +208,7 @@ def pick_promotions(found: dict[str, dict], rate: float, seed: int) -> dict[str,
     return {i: {"cnpj": cnpj, "antes": antes} for i, cnpj, antes in chosen}
 
 
-async def cmd_rebalance(args) -> int:
+async def cmd_rebalance(args) -> None:
     """Leva a carteira que JÁ está no HubSpot a `--rate` de clientes, sem
     precisar dos arquivos do seed. Registra o que mudou pra poder desfazer."""
     if args.desfazer:
@@ -224,7 +219,7 @@ async def cmd_rebalance(args) -> int:
         print(f"Desfazer: devolver {len(previous)} empresas ao ciclo de vida anterior.")
         if not args.apply:
             print("DRY-RUN: nada foi alterado. Use --apply.")
-            return 0
+            return
         seeder = hubspot.HubSpotSeeder(_token())
         try:
             for changes in by_stage.values():
@@ -232,7 +227,7 @@ async def cmd_rebalance(args) -> int:
         finally:
             await seeder.aclose()
         print("Revertido.")
-        return 0
+        return
 
     seeder = hubspot.HubSpotSeeder(_token())
     try:
@@ -247,22 +242,21 @@ async def cmd_rebalance(args) -> int:
               f"{current + len(picked)} clientes ({(current + len(picked)) / max(total, 1):.0%}).")
         if not args.apply:
             print("DRY-RUN: nada foi alterado. Use --apply.")
-            return 0
+            return
         if not picked:
-            return 0
+            return
         _write(args.out, picked)
         print(f"Registro do que vai mudar salvo em {args.out} (use --desfazer pra reverter).")
         print(f"Atualizadas {await seeder.set_lifecycle({i: 'customer' for i in picked})} empresas.")
     finally:
         await seeder.aclose()
-    return 0
 
 
-async def cmd_clean(args) -> int:
+async def cmd_clean(args) -> None:
     print(f"Apagar do HubSpot TODAS as empresas do lote '{args.lote}'.")
     if not args.apply:
         print("DRY-RUN: nada foi apagado. Use --apply.")
-        return 0
+        return
     seeder = hubspot.HubSpotSeeder(_token())
     try:
         contacts, deals = await seeder.delete_related(args.lote)
@@ -270,7 +264,6 @@ async def cmd_clean(args) -> int:
         print(f"Apagadas {await seeder.delete_lote(args.lote)} empresas.")
     finally:
         await seeder.aclose()
-    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -330,7 +323,9 @@ def main(argv=None) -> int:
                "relate": cmd_relate, "promote": cmd_promote, "rebalance": cmd_rebalance,
                "clean": cmd_clean}[args.cmd]
     result = handler(args)
-    return asyncio.run(result) if asyncio.iscoroutine(result) else result
+    if asyncio.iscoroutine(result):
+        asyncio.run(result)
+    return 0  # falhas saem por sys.exit ou exceção
 
 
 if __name__ == "__main__":

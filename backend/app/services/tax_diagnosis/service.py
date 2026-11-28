@@ -15,7 +15,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 
 from ..access_service import AccessService
-from ..enrichment.base import digits
+from ..enrichment.base import digits, for_log
 from ..enrichment.service import EnrichmentService
 from .catalog import CatalogRepository, CatalogUnavailable
 from .rules import diagnose
@@ -62,7 +62,9 @@ class TaxDiagnosisService:
                 logger.exception("Falha ao ler o catálogo de teses", exc_info=catalogo)
             return self._vazio("indisponivel", None)
         if isinstance(receita, BaseException):
-            logger.warning("Receita indisponível no diagnóstico de %s: %r", cnpj, receita)
+            logger.warning(
+                "Receita indisponível no diagnóstico de %s: %r", for_log(cnpj), receita
+            )
             return self._vazio("indisponivel", catalogo.versao)
         if receita.get("status") != "ok" or not receita.get("dados"):
             status = "indisponivel" if receita.get("status") == "indisponivel" else "vazio"

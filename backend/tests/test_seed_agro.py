@@ -385,7 +385,7 @@ async def test_upload_sem_apply_e_dry_run_e_nao_faz_nenhuma_requisicao(tmp_path,
     monkeypatch.delenv("HUBSPOT_SEED_TOKEN", raising=False)  # nem token é preciso
     args = cli.build_parser().parse_args(["upload", "--in", _labeled_file(tmp_path), "--stage", "A", "--limit", "5"])
 
-    assert await cli.cmd_upload(args) == 0
+    await cli.cmd_upload(args)
 
     out = capsys.readouterr().out
     assert "DRY-RUN" in out and "5 empresas" in out
@@ -402,8 +402,8 @@ async def test_upload_com_apply_exige_o_token(tmp_path, monkeypatch):
 async def test_promote_e_clean_tambem_sao_dry_run_por_padrao(tmp_path, capsys):
     f = _labeled_file(tmp_path)
     p = cli.build_parser()
-    assert await cli.cmd_promote(p.parse_args(["promote", "--in", f])) == 0
-    assert await cli.cmd_clean(p.parse_args(["clean"])) == 0
+    await cli.cmd_promote(p.parse_args(["promote", "--in", f]))
+    await cli.cmd_clean(p.parse_args(["clean"]))
     assert capsys.readouterr().out.count("DRY-RUN") == 2
 
 
@@ -577,7 +577,7 @@ async def test_relate_sem_apply_e_dry_run_e_nao_faz_requisicao(tmp_path, capsys,
     monkeypatch.delenv("HUBSPOT_SEED_TOKEN", raising=False)
     args = cli.build_parser().parse_args(["relate", "--in", _labeled_file(tmp_path), "--limit", "3"])
 
-    assert await cli.cmd_relate(args) == 0
+    await cli.cmd_relate(args)
 
     out = capsys.readouterr().out
     assert "DRY-RUN" in out and "3 contatos + 3 negócios" in out
@@ -632,3 +632,11 @@ async def test_rebalance_dry_run_so_le_e_apply_grava_registro_e_desfaz(tmp_path,
     # sem --lote a busca é por CNPJ preenchido, não pelo marcador do seed
     first = json.loads(respx.calls[0].request.content)
     assert first["filterGroups"][0]["filters"][0]["operator"] == "HAS_PROPERTY"
+
+
+@pytest.mark.parametrize("cmd", [["clean"], ["promote", "--in"]])
+def test_main_sai_com_zero_em_comando_assincrono(tmp_path, capsys, cmd):
+    argv = cmd + ([_labeled_file(tmp_path)] if cmd[-1] == "--in" else [])
+    assert cli.main(argv) == 0
+    assert "DRY-RUN" in capsys.readouterr().out
+
