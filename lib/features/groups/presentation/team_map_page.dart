@@ -42,9 +42,9 @@ class _TeamMapPageState extends ConsumerState<TeamMapPage> {
     ));
   }
 
-  String _snippet(TrackingPoint p) => p.ultimoVisto != null
-      ? 'Visto ${formatSinceBr(p.ultimoVisto!)} · toque para ver o histórico'
-      : 'Toque para ver o histórico';
+  String _lastSeen(TrackingPoint p) => p.ultimoVisto != null
+      ? 'Visto ${formatSinceBr(p.ultimoVisto!)}'
+      : 'Ver histórico';
 
   /// Gera (uma vez por foto/nome) o ícone do Google Maps de cada membro.
   Future<void> _prepareIcons(List<TrackingPoint> points) async {
@@ -89,51 +89,146 @@ class _TeamMapPageState extends ConsumerState<TeamMapPage> {
           final initialTarget = points.isNotEmpty
               ? LatLng(points.first.latitude, points.first.longitude)
               : _defaultCenter;
-          if (!useGoogle) {
-            return OsmMap(
-              center:
-                  ll.LatLng(initialTarget.latitude, initialTarget.longitude),
-              zoom: 12.0,
-              markers: [
-                for (final p in points)
-                  OsmMarkerData(
-                    id: p.userId,
-                    position: ll.LatLng(p.latitude, p.longitude),
-                    title: p.nome,
-                    snippet: _snippet(p),
-                    onTap: () => _openHistory(p),
-                    alignment: Alignment.center,
-                    size: _avatarSize,
-                    child: _MemberAvatar(point: p, size: _avatarSize),
-                  ),
-              ],
-            );
-          }
-          _prepareIcons(points);
-          return GoogleMap(
-            initialCameraPosition:
-                CameraPosition(target: initialTarget, zoom: 12.0),
-            markers: points
-                .map(
-                  (p) => Marker(
-                    markerId: MarkerId(p.userId),
-                    position: LatLng(p.latitude, p.longitude),
-                    icon: _icons[p.userId] ?? BitmapDescriptor.defaultMarker,
-                    anchor: _icons.containsKey(p.userId)
-                        ? const Offset(0.5, 0.5)
-                        : const Offset(0.5, 1.0),
-                    infoWindow: InfoWindow(
-                      title: p.nome,
-                      snippet: _snippet(p),
-                      onTap: () => _openHistory(p),
-                    ),
-                  ),
-                )
-                .toSet(),
+          return Column(
+            children: [
+              Expanded(child: _buildMap(points, initialTarget, useGoogle)),
+              if (points.isNotEmpty)
+                _MemberStrip(
+                  points: points,
+                  subtitle: _lastSeen,
+                  onTap: _openHistory,
+                ),
+            ],
           );
         },
         loading: () => const Center(child: CupertinoActivityIndicator()),
         error: (e, _) => Center(child: Text('Erro ao carregar a equipe: $e')),
+      ),
+    );
+  }
+
+  // Tocar no marcador abre o histórico direto. Antes, no Google Maps, o toque
+  // só abria o balão (InfoWindow) e era preciso tocar de novo dentro dele —
+  // e o balão fechava sozinho quando o avatar terminava de carregar e o
+  // marcador era recriado, então na prática "não acontecia nada".
+  Widget _buildMap(
+      List<TrackingPoint> points, LatLng initialTarget, bool useGoogle) {
+    if (!useGoogle) {
+      return OsmMap(
+        center: ll.LatLng(initialTarget.latitude, initialTarget.longitude),
+        zoom: 12.0,
+        markers: [
+          for (final p in points)
+            OsmMarkerData(
+              id: p.userId,
+              position: ll.LatLng(p.latitude, p.longitude),
+              title: p.nome,
+              onTap: () => _openHistory(p),
+              alignment: Alignment.center,
+              size: _avatarSize,
+              child: _MemberAvatar(point: p, size: _avatarSize),
+            ),
+        ],
+      );
+    }
+    _prepareIcons(points);
+    return GoogleMap(
+      initialCameraPosition: CameraPosition(target: initialTarget, zoom: 12.0),
+      markers: points
+          .map(
+            (p) => Marker(
+              markerId: MarkerId(p.userId),
+              position: LatLng(p.latitude, p.longitude),
+              icon: _icons[p.userId] ?? BitmapDescriptor.defaultMarker,
+              anchor: _icons.containsKey(p.userId)
+                  ? const Offset(0.5, 0.5)
+                  : const Offset(0.5, 1.0),
+              consumeTapEvents: true,
+              onTap: () => _openHistory(p),
+            ),
+          )
+          .toSet(),
+    );
+  }
+}
+
+/// Faixa com os membros embaixo do mapa: tocar num deles abre o histórico.
+/// Funciona mesmo quando dois avatares estão no mesmo ponto do mapa.
+class _MemberStrip extends StatelessWidget {
+  const _MemberStrip({
+    required this.points,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final List<TrackingPoint> points;
+  final String Function(TrackingPoint) subtitle;
+  final void Function(TrackingPoint) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: CupertinoColors.systemBackground.resolveFrom(context),
+        border: Border(
+          top: BorderSide(
+              color: CupertinoColors.separator.resolveFrom(context),
+              width: 0.5),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 76,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            itemCount: points.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final p = points[i];
+              return GestureDetector(
+                key: ValueKey('membro-${p.userId}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onTap(p),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
+                  decoration: BoxDecoration(
+                    color: CupertinoColors.secondarySystemBackground
+                        .resolveFrom(context),
+                    borderRadius: BorderRadius.circular(26),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _MemberAvatar(point: p, size: 40),
+                      const SizedBox(width: 8),
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(p.nome.isEmpty ? p.email : p.nome,
+                              style: const TextStyle(
+                                  fontSize: 14, fontWeight: FontWeight.w600)),
+                          Text(subtitle(p),
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: CupertinoColors.secondaryLabel
+                                      .resolveFrom(context))),
+                        ],
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(CupertinoIcons.chevron_right,
+                          size: 14,
+                          color: CupertinoColors.tertiaryLabel
+                              .resolveFrom(context)),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
       ),
     );
   }
