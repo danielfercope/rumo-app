@@ -19,7 +19,7 @@ import httpx
 from ..postgrest_client import PostgrestClient
 from ..access_service import AccessService
 from . import compras, google_places, receita, regional
-from .base import SourceNotFound, SourceUnavailable, digits
+from .base import SourceNotFound, SourceUnavailable, digits, for_log
 
 logger = logging.getLogger("uvicorn.error.enrichment")
 
@@ -217,7 +217,7 @@ class EnrichmentService:
                         PLACE_ID_KEY, cnpj, {"place_id": place["place_id"]}, now
                     )
         except (SourceUnavailable, httpx.HTTPError) as exc:
-            logger.warning("Google indisponível para %s: %s", cnpj, exc)
+            logger.warning("Google indisponível para %s: %s", for_log(cnpj), exc)
             return self._envelope(
                 "google",
                 "indisponivel",
@@ -237,7 +237,7 @@ class EnrichmentService:
                     "autor_url": ref.get("autor_url"),
                 }
             except (SourceUnavailable, httpx.HTTPError) as exc:
-                logger.info("Sem foto do Google para %s: %s", cnpj, exc)
+                logger.info("Sem foto do Google para %s: %s", for_log(cnpj), exc)
         place["aberto_agora"] = google_places.is_open(
             place.get("periodos") or [], now.astimezone(BRT)
         )
@@ -259,7 +259,12 @@ class EnrichmentService:
             await self._write_cache(fonte, chave, {"_vazio": True}, now)
             return self._envelope(fonte, "vazio", atualizado_em=now)
         except (SourceUnavailable, httpx.HTTPError) as exc:
-            logger.warning("Fonte %s indisponível para %s: %s", fonte, chave, exc)
+            logger.warning(
+                "Fonte %s indisponível para %s: %s",
+                for_log(fonte),
+                for_log(chave),
+                exc,
+            )
             if cached:
                 return self._from_cache(fonte, cached, stale=True)
             return self._envelope(
@@ -268,7 +273,11 @@ class EnrichmentService:
                 mensagem="A fonte não respondeu agora. Tente de novo mais tarde.",
             )
         except Exception:  # bug numa fonte não pode derrubar os detalhes
-            logger.exception("Falha inesperada na fonte %s para %s", fonte, chave)
+            logger.exception(
+                "Falha inesperada na fonte %s para %s",
+                for_log(fonte),
+                for_log(chave),
+            )
             if cached:
                 return self._from_cache(fonte, cached, stale=True)
             return self._envelope(fonte, "indisponivel", mensagem="Erro ao consultar a fonte.")
@@ -306,7 +315,11 @@ class EnrichmentService:
                 on_conflict="fonte,chave",
             )
         except Exception:
-            logger.warning("Não foi possível gravar o cache de %s", fonte, exc_info=True)
+            logger.warning(
+                "Não foi possível gravar o cache de %s",
+                for_log(fonte),
+                exc_info=True,
+            )
 
     def _from_cache(self, fonte: str, cached: dict, *, stale: bool) -> dict:
         dados = cached["dados"]
