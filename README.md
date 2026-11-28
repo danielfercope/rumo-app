@@ -13,7 +13,7 @@ O **Rumo** junta a carteira do CRM da organização, a localização do executiv
 | **Site** | <https://rumo-app.duckdns.org> |
 | **APK Android** | <https://rumo-app.duckdns.org/download/rumo.apk> |
 | **Documentação de produto** | [Requisitos funcionais](docs/REQUISITOS_FUNCIONAIS.md) · [Casos de uso e fluxos](docs/CASOS_DE_USO.md) · [Navegação](docs/NAVEGACAO.md) · [Wiki](https://github.com/danielfercope/rumo-app/wiki) |
-| **Versão do app** | `1.1.0+2` (`pubspec.yaml`) |
+| **Versão do app** | `1.1.1+3` (`pubspec.yaml`) |
 | **Branches** | Mudanças entram por PR na `dev`; a `main` recebe a `dev` quando ela está estável. **Produção acompanha a `main`** |
 
 > **Como avaliar:** uma conta nova só vê as abas **Organização** e **Perfil**. O mapa e os leads aparecem depois de entrar numa organização com CRM conectado (código de convite). Ver [Deploy e Instalação](https://github.com/danielfercope/rumo-app/wiki/Deploy) na Wiki.
