@@ -821,6 +821,8 @@ make deploy-apk INSTANCE_ID=<id> ARTIFACTS_BUCKET=<bucket>    # APK assinado -> 
 - O compose de produção (`docker-compose.backend.yml` + `docker-compose.prod.yml`) publica só 80/443; banco, PostgREST e backend ficam sem porta exposta.
 - O build do frontend é **local**, porque a `t3.micro` não aguenta compilar Flutter. Pré-requisitos (fora do git): `.env`, `web/env.js`, `android/key.properties` + keystore e `android/secrets.properties`. Script: `infra/scripts/deploy_frontend.sh`.
 
+> **Não atualize a stack `rumo-app-backend` para isso.** O AMI vem de um parâmetro do SSM (`LatestAmiId`) que é resolvido de novo a cada update, e o `UserData` da `main` já difere do da instância: um update hoje **recria a EC2**. Antes de qualquer update nela, gere um change set (`--no-execute-changeset`) e confira se `BackendInstance` aparece com `Replacement: True`.
+
 ### Frontend e APK
 
 O Caddy (`infra/Caddyfile.production`) serve, no **mesmo domínio** da API:
