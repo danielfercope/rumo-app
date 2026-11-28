@@ -1,0 +1,4 @@
+[run]
+# Caminhos relativos à raiz do repositório no coverage.xml, que é como o
+# SonarCloud localiza os arquivos.
+relative_files = true

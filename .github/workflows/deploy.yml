@@ -1,0 +1,176 @@
+name: Deploy
+
+# Publicação em produção, disparada à mão (Actions > Deploy > Run workflow), só
+# da main. A infraestrutura (CloudFormation) e as migrações de banco continuam
+# fora da pipeline. Configuração necessária: README, "Deploy pela pipeline".
+on:
+  workflow_dispatch:
+    inputs:
+      alvo:
+        description: O que publicar
+        type: choice
+        options: [tudo, backend, web, apk]
+        default: tudo
+
+permissions:
+  contents: read
+
+# Um deploy por vez; nunca cancelar um no meio.
+concurrency:
+  group: deploy-producao
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  guard:
+    name: Conferir a branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Só publicar a partir da main
+        run: |
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::O deploy só roda na main."; exit 1; }
+
+  ci:
+    name: CI
+    needs: guard
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  backend:
+    name: Backend
+    needs: ci
+    if: ${{ inputs.alvo == 'tudo' || inputs.alvo == 'backend' }}
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # credencial temporária da AWS via OIDC
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assumir a role de deploy na AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Atualizar o backend na EC2
+        env:
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+        run: infra/scripts/deploy_backend.sh
+
+  web:
+    name: Flutter Web
+    needs: [ci, backend]
+    # `backend` pode ter sido pulado (alvo = web), mas não pode ter falhado.
+    if: >-
+      ${{ !cancelled() && needs.ci.result == 'success' &&
+      (needs.backend.result == 'success' || needs.backend.result == 'skipped') &&
+      (inputs.alvo == 'tudo' || inputs.alvo == 'web') }}
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.3 # a mesma do ci.yml
+          channel: stable
+          cache: true
+
+      - name: Instalar dependências do projeto
+        run: flutter pub get
+
+      - name: Gerar os arquivos de configuração do build
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          MAPS_WEB_API_KEY: ${{ secrets.MAPS_WEB_API_KEY }}
+          SERVER_WEB_CLIENT_ID: ${{ secrets.SERVER_WEB_CLIENT_ID }}
+        run: |
+          : "${GOOGLE_API_KEY:?secret GOOGLE_API_KEY ausente}"
+          : "${SERVER_WEB_CLIENT_ID:?secret SERVER_WEB_CLIENT_ID ausente}"
+          # Só o que o app usa: nada de segredo de servidor no build.
+          printf 'GOOGLE_API_KEY=%s\nSERVER_WEB_CLIENT_ID=%s\n' \
+            "$GOOGLE_API_KEY" "$SERVER_WEB_CLIENT_ID" > .env
+          printf 'window.GOOGLE_MAPS_API_KEY = "%s";\n' \
+            "${MAPS_WEB_API_KEY:-$GOOGLE_API_KEY}" > web/env.js
+
+      - name: Assumir a role de deploy na AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Montar e publicar o site
+        env:
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          ARTIFACTS_BUCKET: ${{ vars.ARTIFACTS_BUCKET }}
+        run: infra/scripts/deploy_frontend.sh web
+
+  apk:
+    name: APK Android
+    needs: [ci, backend]
+    if: >-
+      ${{ !cancelled() && needs.ci.result == 'success' &&
+      (needs.backend.result == 'success' || needs.backend.result == 'skipped') &&
+      (inputs.alvo == 'tudo' || inputs.alvo == 'apk') }}
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.3 # a mesma do ci.yml
+          channel: stable
+          cache: true
+
+      - name: Instalar dependências do projeto
+        run: flutter pub get
+
+      - name: Gerar os arquivos de configuração e a assinatura
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          SERVER_WEB_CLIENT_ID: ${{ secrets.SERVER_WEB_CLIENT_ID }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          for v in GOOGLE_API_KEY SERVER_WEB_CLIENT_ID KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_PASSWORD KEY_ALIAS; do
+            [ -n "${!v}" ] || { echo "::error::secret ausente para $v"; exit 1; }
+          done
+          printf 'GOOGLE_API_KEY=%s\nSERVER_WEB_CLIENT_ID=%s\n' \
+            "$GOOGLE_API_KEY" "$SERVER_WEB_CLIENT_ID" > .env
+          printf 'GOOGLE_MAPS_API_KEY=%s\n' "$GOOGLE_API_KEY" > android/secrets.properties
+          # O keystore fica fora do repositório clonado.
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/rumo.jks"
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=%s\n' \
+            "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" "$RUNNER_TEMP/rumo.jks" \
+            > android/key.properties
+
+      - name: Assumir a role de deploy na AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Montar e publicar o APK
+        env:
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          ARTIFACTS_BUCKET: ${{ vars.ARTIFACTS_BUCKET }}
+        run: infra/scripts/deploy_frontend.sh apk

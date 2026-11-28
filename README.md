@@ -13,7 +13,7 @@ O **Rumo** junta a carteira do CRM da organização, a localização do executiv
 | **Site** | <https://rumo-app.duckdns.org> |
 | **APK Android** | <https://rumo-app.duckdns.org/download/rumo.apk> |
 | **Documentação de produto** | [Requisitos funcionais](docs/REQUISITOS_FUNCIONAIS.md) · [Casos de uso e fluxos](docs/CASOS_DE_USO.md) · [Navegação](docs/NAVEGACAO.md) · [Wiki](https://github.com/danielfercope/rumo-app/wiki) |
-| **Versão do app** | `1.1.0+2` (`pubspec.yaml`) |
+| **Versão do app** | `1.1.1+3` (`pubspec.yaml`) |
 | **Branches** | Mudanças entram por PR na `dev`; a `main` recebe a `dev` quando ela está estável. **Produção acompanha a `main`** |
 
 > **Como avaliar:** uma conta nova só vê as abas **Organização** e **Perfil**. O mapa e os leads aparecem depois de entrar numa organização com CRM conectado (código de convite). Ver [Deploy e Instalação](https://github.com/danielfercope/rumo-app/wiki/Deploy) na Wiki.
@@ -769,14 +769,20 @@ Em produção o site é servido pelo Caddy, não por esse nginx.
 | Banco (`db/tests/`) | `make test-db` | Isolamento entre organizações num Postgres descartável |
 | Estilo e análise | `dart format --output=none --set-exit-if-changed .` · `flutter analyze` | O CI exige os dois |
 
+Para ver a cobertura do backend como o CI mede: `python -m pytest backend/tests -c backend/pytest.ini --cov=backend/app --cov-config=backend/.coveragerc` (na raiz).
+
 ### CI (`.github/workflows/ci.yml`)
 
-A cada push em `main`/`dev` e em todo PR, com Flutter 3.41.3 fixo:
+A cada push em `main`/`dev` e em todo PR:
 
-1. **Análise estática e testes:** formatação, `flutter analyze` e `flutter test`.
-2. **SonarCloud:** roda os testes com cobertura e envia para o projeto `danielfercope_rumo-app` (qualidade, segurança, duplicação e cobertura de `lib/`).
+| Job | O que faz |
+|---|---|
+| App | Formatação, `flutter analyze` e `flutter test --coverage` (Flutter 3.41.3 fixo) |
+| Backend | `pytest` com cobertura (falha abaixo de **75%**) e build da imagem Docker (Python 3.12) |
+| Banco | `make test-db`: aplica `db/schema/` num Postgres descartável e testa o isolamento entre organizações |
+| SonarCloud | Analisa `lib/` e `backend/app` com as coberturas dos jobs acima, no projeto `danielfercope_rumo-app` |
 
-**Lacuna conhecida:** o CI ainda não roda o `pytest` do backend nem o `make test-db`, e o SonarCloud analisa só o app. Rode os dois localmente antes de abrir PR que mexa no backend ou no banco.
+O resultado do quality gate do SonarCloud aparece no PR, mas o job não espera por ele.
 
 ---
 
@@ -808,10 +814,45 @@ aws cloudformation deploy --region us-east-1 --template-file infra/aws/artifacts
 
 ### Publicar uma versão
 
-**Ordem:** merge na `main` (PR `dev` → `main`) → `make deploy` → migrações novas, se houver → `make deploy-web` e/ou `make deploy-apk`.
+**Ordem:** merge na `main` (PR `dev` → `main`) → migrações novas, se houver → deploy, pela pipeline ou pelos comandos `make`. Se a versão do app mudou, suba `version` no `pubspec.yaml` antes do merge.
+
+#### Deploy pela pipeline (`.github/workflows/deploy.yml`)
+
+Disparo manual em **Actions → Deploy → Run workflow**, na `main`, escolhendo `tudo`, `backend`, `web` ou `apk`. O workflow roda o CI inteiro e só então publica: primeiro o backend (esperando o comando na EC2 e conferindo `/backend/health`), depois site e APK, montados no runner. Infraestrutura e migrações de banco **não** passam por ele.
+
+Configuração (uma vez):
+
+1. Criar a role que o GitHub assume por OIDC, sem chave de acesso guardada (stack separada, não mexe na instância):
+
+   ```bash
+   aws cloudformation deploy --region us-east-1 --template-file infra/aws/github-deploy-stack.yaml \
+     --stack-name rumo-app-github-deploy --capabilities CAPABILITY_NAMED_IAM \
+     --parameter-overrides InstanceId=<instance-id> ArtifactsBucketName=<bucket>
+   # Se a conta já tiver o provedor OIDC do GitHub, acrescente CreateOidcProvider=false
+   aws cloudformation describe-stacks --region us-east-1 --stack-name rumo-app-github-deploy \
+     --query 'Stacks[0].Outputs' --output table   # DeployRoleArn
+   ```
+
+2. No GitHub, em **Settings → Environments**, criar `production` e, em *Deployment branches*, permitir só a `main`.
+3. Nesse environment, cadastrar:
+
+| Tipo | Nome | Valor |
+|---|---|---|
+| Variable | `AWS_DEPLOY_ROLE_ARN` | Saída `DeployRoleArn` da stack |
+| Variable | `INSTANCE_ID` | ID da EC2 do backend |
+| Variable | `ARTIFACTS_BUCKET` | Bucket da stack `rumo-app-artifacts` |
+| Secret | `GOOGLE_API_KEY` | A mesma do `.env` |
+| Secret | `SERVER_WEB_CLIENT_ID` | A mesma do `.env` |
+| Secret | `MAPS_WEB_API_KEY` | Chave do `web/env.js` (opcional; sem ela usa `GOOGLE_API_KEY`) |
+| Secret | `ANDROID_KEYSTORE_BASE64` | `base64 -i <keystore>` do **mesmo** keystore dos APKs já publicados |
+| Secret | `ANDROID_KEYSTORE_PASSWORD` · `ANDROID_KEY_PASSWORD` · `ANDROID_KEY_ALIAS` | Os valores de `android/key.properties` |
+
+A role executa comandos como root na EC2 (via SSM): quem pode alterar a `main` ou o environment `production` controla o servidor. Para exigir aprovação antes de publicar, ative *Required reviewers* no environment.
+
+#### Deploy manual (alternativa)
 
 ```bash
-make deploy     INSTANCE_ID=<id>                              # backend: git fetch da main + docker compose up -d --build, via SSM
+make deploy     INSTANCE_ID=<id>                              # backend: atualiza a EC2 via SSM e confere /backend/health
 make deploy-web INSTANCE_ID=<id> ARTIFACTS_BUCKET=<bucket>    # build web local -> S3 -> EC2
 make deploy-apk INSTANCE_ID=<id> ARTIFACTS_BUCKET=<bucket>    # APK assinado -> S3 -> /download/rumo.apk
 ```
@@ -819,7 +860,7 @@ make deploy-apk INSTANCE_ID=<id> ARTIFACTS_BUCKET=<bucket>    # APK assinado -> 
 - A EC2 **acompanha a `main`**: o `make deploy` faz `git fetch` + `git checkout -B main` lá (`BRANCH=<outra>` troca). Mudanças de infra ou compose só chegam à produção depois de mergeadas na `main`.
 - O parâmetro `RepoBranch` da stack só vale no boot de uma instância nova; mexer no UserData recria a EC2. Use o `make deploy`.
 - O compose de produção (`docker-compose.backend.yml` + `docker-compose.prod.yml`) publica só 80/443; banco, PostgREST e backend ficam sem porta exposta.
-- O build do frontend é **local**, porque a `t3.micro` não aguenta compilar Flutter. Pré-requisitos (fora do git): `.env`, `web/env.js`, `android/key.properties` + keystore e `android/secrets.properties`. Script: `infra/scripts/deploy_frontend.sh`.
+- O build do frontend é feito **fora da EC2** (na pipeline ou na sua máquina), porque a `t3.micro` não aguenta compilar Flutter. Pré-requisitos do build local (fora do git): `.env`, `web/env.js`, `android/key.properties` + keystore e `android/secrets.properties`. Script: `infra/scripts/deploy_frontend.sh`.
 
 > **Não atualize a stack `rumo-app-backend` para isso.** O AMI vem de um parâmetro do SSM (`LatestAmiId`) que é resolvido de novo a cada update, e o `UserData` da `main` já difere do da instância: um update hoje **recria a EC2**. Antes de qualquer update nela, gere um change set (`--no-execute-changeset`) e confira se `BackendInstance` aparece com `Replacement: True`.
 

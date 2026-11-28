@@ -1,0 +1,90 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Role que o workflow de deploy do GitHub Actions assume por OIDC (credencial
+  temporaria, sem chave de acesso guardada no GitHub). Stack separada das do
+  backend e dos artefatos de proposito: nao mexe na instancia em producao.
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    Default: danielfercope/rumo-app
+  GitHubEnvironment:
+    Type: String
+    Default: production
+    Description: So jobs desse environment do GitHub assumem a role
+  InstanceId:
+    Type: AWS::EC2::Instance::Id
+    Description: EC2 do backend (saida InstanceId da stack rumo-app-backend)
+  ArtifactsBucketName:
+    Type: String
+    Description: Saida BucketName da stack rumo-app-artifacts
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Use "false" se a conta ja tiver o provedor token.actions.githubusercontent.com
+
+Conditions:
+  NeedsOidcProvider: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: NeedsOidcProvider
+    # E um por conta: pode estar servindo outros projetos.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      ThumbprintList: [6938fd4d98bab03faadb97b34396831e3780aea1]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: rumo-app-github-deploy
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - NeedsOidcProvider
+                - !Ref GitHubOidcProvider
+                - !Sub "arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepo}:environment:${GitHubEnvironment}"
+      Policies:
+        - PolicyName: deploy-rumo-app
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Atencao: AWS-RunShellScript executa como root na instancia. Por
+              # isso a role so vale pro environment protegido acima.
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub "arn:aws:ssm:${AWS::Region}::document/AWS-RunShellScript"
+                  - !Sub "arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}"
+              - Effect: Allow
+                Action:
+                  - ssm:GetCommandInvocation
+                  - logs:DescribeLogGroups
+                Resource: "*"
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub "arn:aws:s3:::${ArtifactsBucketName}"
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:AbortMultipartUpload
+                Resource: !Sub "arn:aws:s3:::${ArtifactsBucketName}/*"
+
+Outputs:
+  DeployRoleArn:
+    Value: !GetAtt DeployRole.Arn
