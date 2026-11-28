@@ -53,6 +53,10 @@ infra/firebase-service-account.json
 # Relatório de cobertura (gerado por `flutter test --coverage`)
 coverage/
 
+# Cobertura do backend (pytest --cov)
+.coverage
+backend/coverage.xml
+
 # Chave do Google Maps pro iOS nativo (ver ios/Flutter/Secrets.xcconfig.example)
 ios/Flutter/Secrets.xcconfig
 

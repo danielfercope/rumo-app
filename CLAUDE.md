@@ -472,6 +472,11 @@ Pré-requisitos do build (todos fora do git): `.env`; `web/env.js` (chave do Map
 (`GOOGLE_MAPS_API_KEY`, ver `android/secrets.properties.example` — sem ele o mapa do APK fica
 em branco). O script é `infra/scripts/deploy_frontend.sh`.
 
+**Pipeline**: `.github/workflows/ci.yml` (app, backend com mínimo de 75% de cobertura, `make test-db`
+e SonarCloud de `lib/` + `backend/app`) roda em push na `main`/`dev` e em PRs. `deploy.yml` publica em
+produção só por disparo manual na `main`, depois do CI, assumindo por OIDC a role de
+`infra/aws/github-deploy-stack.yaml`; infra e migrações ficam fora dele. Secrets e variáveis: README.
+
 Ordem pra subir uma versão: **merge na `main`** (PR `dev` → `main`) → `make deploy` (atualiza o Caddy/backend na EC2) →
 `make deploy-web` e/ou `make deploy-apk`.
 
