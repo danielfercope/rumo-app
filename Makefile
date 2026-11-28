@@ -46,16 +46,8 @@ data: ## Popula o banco local com empresas fictícias num raio de 10km de Jaragu
 
 BRANCH ?= main
 
-deploy: ## Redeploy manual em produção via SSM (AWS CLI + INSTANCE_ID); acompanha a main: make deploy INSTANCE_ID=i-xxxx [BRANCH=main]
-	@# Os containers de produção logam no CloudWatch (docker-compose.prod.yml): sem o
-	@# grupo (criado pela stack infra/aws/logs-stack.yaml) eles nem sobem.
-	@aws logs describe-log-groups --region $(AWS_REGION) --log-group-name-prefix /rumo-app/backend \
-		--query 'logGroups[?logGroupName==`/rumo-app/backend`].logGroupName' --output text | grep -q . \
-		|| { echo "Log group /rumo-app/backend não existe: crie a stack rumo-app-logs antes (ver README, Logs e erros)."; exit 1; }
-	aws ssm send-command --region $(AWS_REGION) \
-		--instance-ids $(INSTANCE_ID) \
-		--document-name "AWS-RunShellScript" \
-		--parameters 'commands=["cd /opt/rumo-app && git fetch --depth 1 origin $(BRANCH) && git checkout -B $(BRANCH) FETCH_HEAD && docker compose -f docker-compose.backend.yml -f docker-compose.prod.yml --env-file infra/.env up -d --build"]'
+deploy: ## Redeploy do backend em produção via SSM, esperando o resultado: make deploy INSTANCE_ID=i-xxxx [BRANCH=main]
+	INSTANCE_ID="$(INSTANCE_ID)" BRANCH="$(BRANCH)" AWS_REGION=$(AWS_REGION) infra/scripts/deploy_backend.sh
 
 deploy-web: ## Build do Flutter Web + publica em produção: make deploy-web INSTANCE_ID=i-xxxx ARTIFACTS_BUCKET=bucket
 	AWS_REGION=$(AWS_REGION) infra/scripts/deploy_frontend.sh web
