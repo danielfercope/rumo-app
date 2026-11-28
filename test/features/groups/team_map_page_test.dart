@@ -77,11 +77,40 @@ void main() {
     expect(find.byType(FlutterMap), findsNothing);
   });
 
+  testWidgets('com Google Maps tocar no marcador abre o histórico direto',
+      (tester) async {
+    await pumpPage(tester, tracking: () async => _points);
+
+    final map = tester.widget<GoogleMap>(find.byType(GoogleMap));
+    final marker = map.markers.firstWhere((m) => m.markerId.value == 'u2');
+    expect(marker.consumeTapEvents, isTrue);
+    marker.onTap!();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.byType(TrackingHistoryPage), findsOneWidget);
+  });
+
+  testWidgets('a faixa de membros abre o histórico de quem foi tocado',
+      (tester) async {
+    await pumpPage(tester, tracking: () async => _points);
+
+    expect(find.byKey(const ValueKey('membro-u1')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('membro-u2')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final page =
+        tester.widget<TrackingHistoryPage>(find.byType(TrackingHistoryPage));
+    expect(page.userId, 'u2');
+  });
+
   testWidgets('sem membros centraliza no ponto padrão', (tester) async {
     await pumpPage(tester, tracking: () async => const []);
 
     final map = tester.widget<GoogleMap>(find.byType(GoogleMap));
     expect(map.markers, isEmpty);
+    expect(find.byKey(const ValueKey('membro-u1')), findsNothing);
     expect(map.initialCameraPosition.target, const LatLng(-26.4843, -49.0717));
   });
 
@@ -101,7 +130,11 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.byType(TrackingHistoryPage), findsOneWidget);
-    expect(find.text('Ana'), findsOneWidget);
+    expect(
+        tester
+            .widget<TrackingHistoryPage>(find.byType(TrackingHistoryPage))
+            .userId,
+        'u1');
   });
 
   testWidgets('mostra o avatar com as iniciais e a última vez em formato BR',
@@ -121,7 +154,9 @@ void main() {
       useGoogle: false,
     );
 
-    expect(find.text('AS'), findsOneWidget);
+    // No marcador do mapa e na faixa de membros.
+    expect(find.text('AS'), findsNWidgets(2));
+    expect(find.text('Visto há 7 min'), findsOneWidget);
   });
 
   testWidgets('o botão de atualizar busca a equipe de novo', (tester) async {

@@ -330,7 +330,7 @@ Ao salvar, `register_company` cria a empresa no catálogo (sem sobrescrever uma 
 ### Equipe e rastreamento
 
 - O **admin** liga o rastreamento da organização. Com ele ligado, `TrackingService` grava a posição a cada **5 minutos** enquanto o app está aberto (`tracking_equipe` = posição atual com a foto da conta Google, `tracking_history` = histórico). Falhas de GPS ou rede são silenciosas.
-- Só o **admin de uma organização com rastreamento ligado** vê a posição dos membros, no **Mapa da Equipe** (foto ou iniciais). Tocar num membro abre o **histórico do dia** (`list_group_tracking_history`, até 31 dias): linha do tempo dos lugares, por quanto tempo e quanto andou, e o trajeto no mapa. A regra vale no banco.
+- Só o **admin de uma organização com rastreamento ligado** vê a posição dos membros, no **Mapa da Equipe** (foto ou iniciais), com a lista dos membros embaixo do mapa. Tocar num membro (no mapa ou na lista) abre o **histórico do dia** (`list_group_tracking_history`, até 31 dias): linha do tempo dos lugares, por quanto tempo e quanto andou, e o trajeto no mapa. A regra vale no banco.
 - Não há localização em segundo plano: nem `ACCESS_BACKGROUND_LOCATION` no Android, nem `NSLocationAlways*` no iOS.
 
 ### Fallback de mapa
