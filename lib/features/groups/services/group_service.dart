@@ -1,6 +1,7 @@
 import '../../../core/services/api_client.dart';
 import '../models/group_member_model.dart';
 import '../models/group_model.dart';
+import '../models/tracking_consent.dart';
 
 /// Lançado quando uma RPC admin-only devolve "sem permissão" em vez de um
 /// erro HTTP (ex. get_group_invite para quem não é admin).
@@ -57,6 +58,31 @@ class GroupService {
     });
     return Group.fromJson(data as Map<String, dynamic>);
   }
+
+  /// Decisão atual do usuário sobre o rastreamento, por organização (a mais
+  /// recente de cada uma). Quem nunca decidiu não aparece.
+  Future<Map<String, TrackingConsent>> listMyTrackingConsents(
+      String userId) async {
+    final data = await _apiClient.get('tracking_consentimentos', query: {
+      'user_id': 'eq.$userId',
+      'select': 'group_id,user_id,aceito,versao_termo,registrado_em',
+      'order': 'id.desc',
+    });
+    final latest = <String, TrackingConsent>{};
+    for (final row in data as List) {
+      final consent = TrackingConsent.fromJson(row as Map<String, dynamic>);
+      latest.putIfAbsent(consent.groupId, () => consent);
+    }
+    return latest;
+  }
+
+  /// Registra o aceite (ou a recusa/retirada) do usuário logado.
+  Future<void> setTrackingConsent(String groupId, bool accepted) =>
+      _apiClient.rpc('set_tracking_consent', {
+        'p_group_id': groupId,
+        'p_aceito': accepted,
+        'p_versao': kTrackingTermsVersion,
+      });
 
   Future<List<GroupMember>> listMembers(String groupId) async {
     final data =

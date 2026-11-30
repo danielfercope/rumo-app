@@ -1,12 +1,14 @@
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../core/services/api_client.dart';
 import '../../auth/providers/profile_provider.dart';
 import '../../carteira/providers/carteira_provider.dart';
 import '../models/group_member_model.dart';
+import '../models/tracking_consent.dart';
 import '../services/group_service.dart';
 
 final groupServiceProvider = Provider<GroupService>((ref) {
@@ -14,7 +16,7 @@ final groupServiceProvider = Provider<GroupService>((ref) {
 });
 
 /// Única chamada de rede que resolve: onboarding (lista vazia?), papel do
-/// usuário em cada grupo, e o gate de rastreamento (shouldTrackProvider).
+/// usuário em cada grupo, e se o rastreamento está ligado em cada um.
 final myGroupsProvider = FutureProvider<List<MyGroup>>((ref) async {
   final profile = await ref.watch(profileProvider.future);
   if (profile == null) return [];
@@ -66,11 +68,49 @@ final canRegisterCompanyProvider = Provider<bool>((ref) {
   return ref.watch(profileProvider).valueOrNull?.canAddCompany ?? false;
 });
 
-/// Gate de rastreamento consumido por radar_page.dart — substitui o antigo
-/// gate por `departamento == 'Executivo'`.
+/// Decisões do usuário logado sobre o rastreamento, por organização (021).
+final myTrackingConsentsProvider =
+    FutureProvider<Map<String, TrackingConsent>>((ref) async {
+  final profile = await ref.watch(profileProvider.future);
+  if (profile == null) return {};
+  return ref.watch(groupServiceProvider).listMyTrackingConsents(profile.id);
+});
+
+/// Organizações com rastreamento ligado cuja decisão do usuário está em
+/// [status]. Vazio enquanto não se sabe a decisão: na dúvida, nada é coletado.
+List<MyGroup> _trackingGroups(Ref ref, TrackingConsentStatus status) {
+  final userId = ref.watch(profileProvider).valueOrNull?.id;
+  final consents = ref.watch(myTrackingConsentsProvider).valueOrNull;
+  final groups = ref.watch(myGroupsProvider).valueOrNull ?? [];
+  if (userId == null || consents == null) return const [];
+  return [
+    for (final g in groups)
+      if (g.group.trackingEnabled &&
+          TrackingConsent.statusFor(consents[g.group.id], userId) == status)
+        g,
+  ];
+}
+
+/// Gate de rastreamento consumido pelo `TrackingGate`: só quando ao menos uma
+/// organização ligou o rastreamento E o usuário aceitou nela.
 final shouldTrackProvider = Provider<bool>((ref) {
-  final groups = ref.watch(myGroupsProvider).value ?? [];
-  return groups.any((g) => g.group.trackingEnabled);
+  return _trackingGroups(ref, TrackingConsentStatus.accepted).isNotEmpty;
+});
+
+/// Organizações que ligaram o rastreamento e ainda esperam a decisão.
+final pendingTrackingConsentsProvider = Provider<List<MyGroup>>((ref) {
+  return _trackingGroups(ref, TrackingConsentStatus.pending);
+});
+
+/// Pede a permissão de localização do aparelho, se ainda não foi decidida.
+/// Provider pra os testes não dependerem do plugin.
+final locationPermissionRequestProvider =
+    Provider<Future<void> Function()>((ref) {
+  return () async {
+    if (await Geolocator.checkPermission() == LocationPermission.denied) {
+      await Geolocator.requestPermission();
+    }
+  };
 });
 
 final groupMembersProvider =

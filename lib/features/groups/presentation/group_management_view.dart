@@ -3,11 +3,14 @@ import 'package:flutter/material.dart' show SelectableText;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../auth/providers/profile_provider.dart';
 import '../../carteira/presentation/crm_connection_section.dart';
 import '../models/group_member_model.dart';
 import '../models/group_model.dart';
+import '../models/tracking_consent.dart';
 import '../providers/group_provider.dart';
 import 'team_map_page.dart';
+import 'tracking_consent_page.dart';
 
 class GroupManagementView extends ConsumerWidget {
   const GroupManagementView({super.key});
@@ -119,6 +122,7 @@ class GroupManagementView extends ConsumerWidget {
               ? CrmConnectionSection(groupId: group.id)
               : const _CrmPendingNotice(),
         const _PrivacyNote(),
+        _MyTrackingSection(group: group),
         CupertinoListSection.insetGrouped(
           header: const Text('Membros'),
           children: membersAsync.when(
@@ -163,7 +167,8 @@ class GroupManagementView extends ConsumerWidget {
           CupertinoListSection.insetGrouped(
             header: const Text('Rastreamento de localização'),
             footer: const Text(
-                'Quando ativado, a posição dos membros aparece no mapa da equipe.'),
+                'Quando ativado, cada membro é avisado e escolhe se autoriza. Só '
+                'quem autoriza aparece no mapa da equipe.'),
             children: [
               CupertinoListTile.notched(
                 leading: const _IconBadge(
@@ -407,6 +412,85 @@ class _GroupHeader extends StatelessWidget {
 }
 
 /// Deixa explícito que a carteira é exclusiva da organização.
+/// O que acontece com a localização de QUEM está olhando a tela (membro ou
+/// admin): se a organização rastreia e se a pessoa autorizou.
+class _MyTrackingSection extends ConsumerWidget {
+  const _MyTrackingSection({required this.group});
+
+  final Group group;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return CupertinoListSection.insetGrouped(
+      header: const Text('Minha localização'),
+      children: [_tile(context, ref)],
+    );
+  }
+
+  Widget _tile(BuildContext context, WidgetRef ref) {
+    if (!group.trackingEnabled) {
+      return const CupertinoListTile.notched(
+        leading: _IconBadge(
+            CupertinoIcons.location_slash_fill, CupertinoColors.systemGrey),
+        title: Text('Não rastreada'),
+        subtitle: Text('Esta organização não coleta sua posição', maxLines: 2),
+      );
+    }
+
+    final userId = ref.watch(profileProvider).valueOrNull?.id;
+    final consents = ref.watch(myTrackingConsentsProvider);
+    if (consents.hasError) {
+      return CupertinoListTile.notched(
+        leading: const _IconBadge(CupertinoIcons.exclamationmark_triangle_fill,
+            CupertinoColors.systemOrange),
+        title: const Text('Autorização não carregada'),
+        subtitle: const Text('Nada é coletado. Toque para tentar de novo',
+            maxLines: 2),
+        onTap: () => ref.invalidate(myTrackingConsentsProvider),
+      );
+    }
+    if (userId == null || !consents.hasValue) {
+      return const CupertinoListTile.notched(
+        title: Center(child: CupertinoActivityIndicator()),
+      );
+    }
+
+    final (title, subtitle, icon, color) =
+        switch (TrackingConsent.statusFor(consents.value![group.id], userId)) {
+      TrackingConsentStatus.accepted => (
+          'Rastreamento autorizado',
+          'Os administradores veem sua posição. Toque para rever',
+          CupertinoIcons.location_fill,
+          CupertinoColors.systemGreen,
+        ),
+      TrackingConsentStatus.declined => (
+          'Não autorizado',
+          'Sua posição não é compartilhada. Toque para rever',
+          CupertinoIcons.location_slash_fill,
+          CupertinoColors.systemGrey,
+        ),
+      TrackingConsentStatus.pending => (
+          'Aguardando sua autorização',
+          'Nada é coletado até você decidir. Toque para ver',
+          CupertinoIcons.location,
+          CupertinoColors.systemOrange,
+        ),
+    };
+    return CupertinoListTile.notched(
+      leading: _IconBadge(icon, color),
+      title: Text(title),
+      subtitle: Text(subtitle, maxLines: 2),
+      trailing: const CupertinoListTileChevron(),
+      onTap: () => Navigator.of(context, rootNavigator: true).push(
+        CupertinoPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => TrackingConsentPage(group: group),
+        ),
+      ),
+    );
+  }
+}
+
 class _PrivacyNote extends StatelessWidget {
   const _PrivacyNote();
 

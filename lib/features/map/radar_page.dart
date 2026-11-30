@@ -14,7 +14,6 @@ import 'providers/filter_provider.dart';
 import 'providers/map_backend_provider.dart';
 import '../auth/providers/profile_provider.dart';
 import '../groups/providers/group_provider.dart';
-import 'services/tracking_service.dart';
 import 'models/company_model.dart';
 import '../company/add_company_modal.dart';
 import 'presentation/filter_modal.dart';
@@ -386,17 +385,6 @@ class _RadarPageState extends ConsumerState<RadarPage> {
     ref.listen<bool>(useGoogleMapsProvider, (_, __) {
       _mapControllerReady = false;
       _pendingAutoFit = true;
-    });
-
-    ref.listen<bool>(shouldTrackProvider, (_, shouldTrack) {
-      final profile = ref.read(profileProvider).value;
-      if (shouldTrack && profile != null) {
-        ref
-            .read(trackingServiceProvider)
-            .startForUser(profile, photoUrl: ref.read(userPhotoUrlProvider));
-      } else {
-        ref.read(trackingServiceProvider).stop();
-      }
     });
 
     ref.listen<MapFilters>(mapFiltersProvider, (_, __) {

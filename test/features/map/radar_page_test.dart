@@ -23,17 +23,12 @@ import 'package:rumo_app/features/groups/models/group_member_model.dart';
 import 'package:rumo_app/features/groups/models/group_model.dart';
 import 'package:rumo_app/features/groups/providers/group_provider.dart';
 import 'package:rumo_app/features/map/radar_page.dart';
-import 'package:rumo_app/features/map/services/tracking_service.dart';
 
 import '../../helpers/fake_google_maps.dart';
 import '../../helpers/fakes.dart';
 import '../../helpers/active_group.dart';
 
 class MockCrmService extends Mock implements CrmService {}
-
-class MockTrackingService extends Mock implements TrackingService {}
-
-class FakeUserProfile extends Fake implements UserProfile {}
 
 Position _pos() => Position(
       latitude: -26.48,
@@ -56,14 +51,12 @@ UserProfile _profile({String departamento = 'Pré-vendas'}) => UserProfile(
       nivelAcesso: 'user',
     );
 
-List<MyGroup> _myGroups(
-        {required bool trackingEnabled, String role = 'member'}) =>
-    [
+List<MyGroup> _myGroups({String role = 'member'}) => [
       MyGroup(
         group: Group(
           id: 'g1',
           name: 'Grupo Teste',
-          trackingEnabled: trackingEnabled,
+          trackingEnabled: false,
           createdBy: 'u1',
           createdAt: DateTime(2026),
         ),
@@ -76,9 +69,6 @@ void main() {
   late FakeGoogleMapsPlatform maps;
   late FakeCompanyRepository repo;
   late MockCrmService crm;
-  late MockTrackingService tracking;
-
-  setUpAll(() => registerFallbackValue(FakeUserProfile()));
 
   setUp(() {
     maps = FakeGoogleMapsPlatform.install();
@@ -104,17 +94,12 @@ void main() {
     crm = MockCrmService();
     when(() => crm.getNotesWithOwners(any())).thenAnswer((_) async => []);
     when(() => crm.getContacts(any())).thenAnswer((_) async => []);
-    tracking = MockTrackingService();
-    when(() => tracking.startForUser(any(), photoUrl: any(named: 'photoUrl')))
-        .thenReturn(null);
-    when(() => tracking.stop()).thenReturn(null);
   });
 
   Future<ProviderContainer> pumpRadar(
     WidgetTester tester, {
     Future<Position> Function()? location,
     UserProfile? profile,
-    bool shouldTrack = false,
     bool useGoogle = true,
     String role = 'member',
   }) async {
@@ -127,17 +112,9 @@ void main() {
       locationProvider
           .overrideWith((ref) => location?.call() ?? Future.value(_pos())),
       profileProvider.overrideWith((ref) async => profile),
-      // myGroupsProvider (não shouldTrackProvider direto): precisa de uma
-      // transição real de loading -> data pra que o ref.listen de
-      // shouldTrackProvider em radar_page.dart dispare (listen não roda
-      // pro valor inicial, só pras mudanças subsequentes).
       crmConnectedOverride(),
-      myGroupsProvider.overrideWith((ref) async => _myGroups(
-            trackingEnabled: shouldTrack,
-            role: role,
-          )),
+      myGroupsProvider.overrideWith((ref) async => _myGroups(role: role)),
       crmServiceProvider.overrideWithValue(crm),
-      trackingServiceProvider.overrideWithValue(tracking),
       userPhotoUrlProvider.overrideWithValue(null),
       apiClientProvider.overrideWithValue(ApiClient(baseUrl: 'http://x')),
     ]);
@@ -489,25 +466,6 @@ void main() {
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       expect(find.text('Empresa cadastrada!'), findsNothing);
-      await finish(tester);
-    });
-
-    testWidgets('grupo com rastreamento ligado inicia o tracking',
-        (tester) async {
-      await pumpRadar(tester, profile: _profile(), shouldTrack: true);
-      await tester.pump();
-      verify(() =>
-              tracking.startForUser(any(), photoUrl: any(named: 'photoUrl')))
-          .called(1);
-      await finish(tester);
-    });
-
-    testWidgets('sem grupo com rastreamento ligado não inicia o tracking',
-        (tester) async {
-      await pumpRadar(tester, profile: _profile());
-      await tester.pump();
-      verifyNever(
-          () => tracking.startForUser(any(), photoUrl: any(named: 'photoUrl')));
       await finish(tester);
     });
   });

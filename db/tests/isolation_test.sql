@@ -155,8 +155,22 @@ RESET ROLE;
 
 UPDATE public.groups SET tracking_enabled = true WHERE id = '00000000-0000-0000-0000-0000000000a1';
 
+-- rastreamento ligado, mas u4 ainda não aceitou (021): o admin não vê nada
 SET LOCAL ROLE web_user;
 SELECT set_config('request.jwt.claims', '{"sub":"u1"}', true);
+SELECT t.ok((SELECT count(*) FROM public.list_group_tracking_history('00000000-0000-0000-0000-0000000000a1','u4','2026-11-10 00:00+00','2026-11-11 00:00+00')) = 0, 'sem aceite, o admin não vê o trajeto');
+SELECT t.ok((SELECT count(*) FROM public.tracking_history WHERE user_id = 'u4') = 0, 'nem lendo a tabela direto');
+RESET ROLE;
+
+-- aceite registrado em 01/11: vale pros pontos de depois
+INSERT INTO public.tracking_consentimentos (group_id, user_id, aceito, versao_termo, registrado_em)
+  VALUES ('00000000-0000-0000-0000-0000000000a1', 'u4', true, 1, '2026-11-01 00:00+00');
+INSERT INTO public.tracking_history (user_id, latitude, longitude, captured_at)
+  VALUES ('u4', -26.99, -48.99, '2026-10-31 12:00+00');
+
+SET LOCAL ROLE web_user;
+SELECT set_config('request.jwt.claims', '{"sub":"u1"}', true);
+SELECT t.ok((SELECT count(*) FROM public.list_group_tracking_history('00000000-0000-0000-0000-0000000000a1','u4','2026-10-31 00:00+00','2026-11-01 00:00+00')) = 0, 'ponto anterior ao aceite não aparece');
 SELECT t.ok((SELECT count(*) FROM public.list_group_tracking_history('00000000-0000-0000-0000-0000000000a1','u4','2026-11-10 00:00+00','2026-11-11 00:00+00')) = 2, 'admin de g1 vê o trajeto do dia, só dentro do período');
 SELECT t.ok((SELECT latitude FROM public.list_group_tracking_history('00000000-0000-0000-0000-0000000000a1','u4','2026-11-10 00:00+00','2026-11-11 00:00+00') LIMIT 1) = -26.31, 'trajeto em ordem cronológica');
 SELECT t.raises($$SELECT * FROM public.list_group_tracking_history('00000000-0000-0000-0000-0000000000a1','u2','2026-11-10 00:00+00','2026-11-11 00:00+00')$$, 'não pertence');
@@ -209,6 +223,62 @@ SELECT t.raises($$SELECT public.register_company('00000000-0000-0000-0000-000000
 SELECT t.ok(NOT public.group_has_crm('00000000-0000-0000-0000-0000000000a3') AND public.group_has_crm('00000000-0000-0000-0000-0000000000a1'), 'group_has_crm responde pra quem não lê crm_conexoes');
 RESET ROLE;
 SELECT t.ok(NOT EXISTS (SELECT 1 FROM public.companies WHERE cnpj = '66666666000166'), 'o cadastro recusado não deixou empresa no catálogo');
+
+-- ═══ consentimento do rastreamento (021_consentimento_rastreamento.sql) ═════
+-- g2 também liga o rastreamento; u3 passa a ser membro das duas organizações
+UPDATE public.groups SET tracking_enabled = true WHERE id = '00000000-0000-0000-0000-0000000000a2';
+INSERT INTO public.group_members (group_id, user_id, role) VALUES
+  ('00000000-0000-0000-0000-0000000000a1', 'u3', 'member'),
+  ('00000000-0000-0000-0000-0000000000a2', 'u3', 'member');
+
+SET LOCAL ROLE web_user;
+SELECT set_config('request.jwt.claims', '{"sub":"u3"}', true);
+SELECT t.raises($$INSERT INTO public.tracking_history (user_id, latitude, longitude) VALUES ('u3', 1, 1)$$, 'row-level security');
+SELECT t.raises($$INSERT INTO public.tracking_equipe (user_id, latitude, longitude) VALUES ('u3', 1, 1)$$, 'row-level security');
+SELECT t.raises($$SELECT public.set_tracking_consent('00000000-0000-0000-0000-0000000000a3', true, 1)$$, 'não pertence');
+SELECT t.raises($$INSERT INTO public.tracking_consentimentos (group_id, user_id, aceito, versao_termo) VALUES ('00000000-0000-0000-0000-0000000000a1', 'u3', true, 1)$$, 'permission denied');
+SELECT t.raises($$SELECT public.tracking_consent_since('00000000-0000-0000-0000-0000000000a1', 'u4')$$, 'permission denied');
+SELECT t.ok((SELECT count(*) FROM public.tracking_consentimentos) = 0, 'u3 não vê o aceite de u4');
+-- recusa não libera a gravação
+SELECT public.set_tracking_consent('00000000-0000-0000-0000-0000000000a1', false, 1);
+SELECT t.raises($$INSERT INTO public.tracking_history (user_id, latitude, longitude) VALUES ('u3', 1, 1)$$, 'row-level security');
+-- aceita só pra g1: grava (upsert incluído), com a hora do servidor
+SELECT public.set_tracking_consent('00000000-0000-0000-0000-0000000000a1', true, 1);
+SELECT public.set_tracking_consent('00000000-0000-0000-0000-0000000000a1', true, 1);
+SELECT t.ok((SELECT count(*) FROM public.tracking_consentimentos) = 2, 'repetir o aceite não cria outro registro');
+INSERT INTO public.tracking_history (user_id, latitude, longitude, captured_at) VALUES ('u3', 1, 1, '2000-01-01 00:00+00');
+INSERT INTO public.tracking_equipe (user_id, latitude, longitude, ultimo_visto) VALUES ('u3', 1, 1, '2000-01-01 00:00+00')
+  ON CONFLICT (user_id) DO UPDATE SET latitude = excluded.latitude, ultimo_visto = excluded.ultimo_visto;
+INSERT INTO public.tracking_equipe (user_id, latitude, longitude, ultimo_visto) VALUES ('u3', 2, 2, '2000-01-01 00:00+00')
+  ON CONFLICT (user_id) DO UPDATE SET latitude = excluded.latitude, ultimo_visto = excluded.ultimo_visto;
+SELECT t.ok((SELECT captured_at = now() FROM public.tracking_history WHERE user_id = 'u3'), 'a hora do histórico é a do servidor');
+SELECT t.ok((SELECT ultimo_visto = now() AND latitude = 2 FROM public.tracking_equipe WHERE user_id = 'u3'), 'a hora da posição é a do servidor');
+RESET ROLE;
+
+SET LOCAL ROLE web_user;
+SELECT set_config('request.jwt.claims', '{"sub":"u1"}', true);
+SELECT t.ok(EXISTS (SELECT 1 FROM public.list_group_tracking('00000000-0000-0000-0000-0000000000a1') WHERE user_id = 'u3'), 'admin de g1 (autorizado) vê a posição');
+SELECT t.ok((SELECT count(*) FROM public.tracking_history WHERE user_id = 'u3') = 1, 'e o histórico');
+RESET ROLE;
+SET LOCAL ROLE web_user;
+SELECT set_config('request.jwt.claims', '{"sub":"u2"}', true);
+SELECT t.ok(NOT EXISTS (SELECT 1 FROM public.list_group_tracking('00000000-0000-0000-0000-0000000000a2') WHERE user_id = 'u3'), 'g2 não foi autorizada: não vê a posição');
+SELECT t.ok((SELECT count(*) FROM public.tracking_equipe WHERE user_id = 'u3') = 0, 'nem lendo a tabela direto');
+SELECT t.ok((SELECT count(*) FROM public.tracking_history WHERE user_id = 'u3') = 0, 'nem o histórico');
+RESET ROLE;
+
+-- retirar o aceite corta a gravação e a visão do admin
+SET LOCAL ROLE web_user;
+SELECT set_config('request.jwt.claims', '{"sub":"u3"}', true);
+SELECT public.set_tracking_consent('00000000-0000-0000-0000-0000000000a1', false, 1);
+SELECT t.raises($$INSERT INTO public.tracking_history (user_id, latitude, longitude) VALUES ('u3', 3, 3)$$, 'row-level security');
+SELECT t.raises($$UPDATE public.tracking_equipe SET latitude = 3 WHERE user_id = 'u3'$$, 'row-level security');
+RESET ROLE;
+SET LOCAL ROLE web_user;
+SELECT set_config('request.jwt.claims', '{"sub":"u1"}', true);
+SELECT t.ok(NOT EXISTS (SELECT 1 FROM public.list_group_tracking('00000000-0000-0000-0000-0000000000a1') WHERE user_id = 'u3'), 'retirado o aceite, some do mapa da equipe');
+SELECT t.ok((SELECT count(*) FROM public.tracking_history WHERE user_id = 'u3') = 0, 'e do histórico');
+RESET ROLE;
 
 ROLLBACK;
 \echo OK: isolamento entre organizações verificado

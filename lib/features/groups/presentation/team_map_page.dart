@@ -97,7 +97,9 @@ class _TeamMapPageState extends ConsumerState<TeamMapPage> {
                   points: points,
                   subtitle: _lastSeen,
                   onTap: _openHistory,
-                ),
+                )
+              else
+                const _NobodySharing(),
             ],
           );
         },
@@ -150,6 +152,25 @@ class _TeamMapPageState extends ConsumerState<TeamMapPage> {
           .toSet(),
     );
   }
+}
+
+/// Mapa vazio: explica que só aparece quem autorizou (021).
+class _NobodySharing extends StatelessWidget {
+  const _NobodySharing();
+
+  @override
+  Widget build(BuildContext context) => const SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(
+            'Ninguém compartilhando a localização ainda. Só aparece quem '
+            'autorizou o rastreamento e abriu o app.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: CupertinoColors.systemGrey),
+          ),
+        ),
+      );
 }
 
 /// Faixa com os membros embaixo do mapa: tocar num deles abre o histórico.
