@@ -151,7 +151,7 @@ rumo-app/
 ├── Dockerfile · nginx.conf      # Flutter Web em nginx (local)
 ├── Makefile                     # atalhos (run, db-up, migrate, test-db, deploy…)
 ├── POLITICA_DE_PRIVACIDADE.md
-└── .github/workflows/ci.yml
+└── .github/workflows/        # ci.yml (testes e análise) · deploy.yml (publicação manual)
 ```
 
 ---
@@ -829,6 +829,8 @@ aws cloudformation deploy --region us-east-1 --template-file infra/aws/artifacts
 
 Disparo manual em **Actions → Deploy → Run workflow**, na `main`, escolhendo `tudo`, `backend`, `web` ou `apk`. O workflow roda o CI inteiro e só então publica: primeiro o backend (esperando o comando na EC2 e conferindo `/backend/health`), depois site e APK, montados no runner. Infraestrutura e migrações de banco **não** passam por ele.
 
+> **Versão com migração nova:** não use `tudo`, que publica o site e o APK sem esperar a migração. Rode `backend` (leva o arquivo para a EC2), [aplique a migração](#migrações-em-produção) e só então rode `web` e `apk`.
+
 Configuração (uma vez):
 
 1. Criar a role que o GitHub assume por OIDC, sem chave de acesso guardada (stack separada, não mexe na instância):
@@ -894,7 +896,19 @@ Arquivos novos em `db/schema/` **não são aplicados sozinhos** num banco existe
 | `infra/scripts/enable_carteira_sync.sh` | `migrate` → `make deploy` → `config` (garante `CRM_TOKEN_ENCRYPTION_KEY` e `GEOCODING_API_KEY` no Secrets Manager; a chave de cifra é gerada **uma vez**, nunca sobrescrita) → `enable` → `status` | `008`–`014` |
 | `infra/scripts/isolate_organizations.sh` | `make deploy` → `migrate` → `create-org` (opcional) → `legacy <uuid>` (`COUNT_ONLY=1` só conta) → `config` (desliga o sync legado) → `verify` (só leitura: usuário sem organização vê 0 empresas) | `015`, `019` |
 
-`016`, `017`, `018`, `020` e `021` ainda são aplicadas à mão (`psql` na EC2, via SSM). A `021` vem **antes** de publicar o app que pede o aceite (sem ela, esse app não rastreia ninguém); depois dela, versões antigas do app param de gravar a posição. Atenção: **o app antigo deixa de funcionar** quando a `015` entra (a busca passa a exigir organização), então publique o app novo logo em seguida. Sem o passo `legacy`, a base antiga fica invisível para todos (nada é apagado).
+`016`, `017`, `018`, `020` e `021` não têm script: são aplicadas à mão (`psql` na EC2, via SSM). Depois que o backend já está na versão que traz o arquivo:
+
+```bash
+aws ssm send-command --region us-east-1 --instance-ids <id> --document-name AWS-RunShellScript \
+  --parameters 'commands=["cd /opt/rumo-app && docker compose -f docker-compose.backend.yml -f docker-compose.prod.yml --env-file infra/.env exec -T db psql -U postgres -d rumo -v ON_ERROR_STOP=1 -1 < db/schema/<arquivo>.sql"]' \
+  --query Command.CommandId --output text
+aws ssm get-command-invocation --region us-east-1 --instance-id <id> --command-id <command-id> \
+  --query '[Status,StandardErrorContent]' --output text    # esperado: Success
+```
+
+O `-1` roda o arquivo numa única transação: se algo falhar, nada é aplicado. A `021` (aplicada em produção em 29/11/2026) precisa entrar **antes** do app que pede o aceite, senão ele não rastreia ninguém; com ela, versões antigas do app param de gravar a posição.
+
+Atenção: **o app antigo deixa de funcionar** quando a `015` entra (a busca passa a exigir organização), então publique o app novo logo em seguida. Sem o passo `legacy`, a base antiga fica invisível para todos (nada é apagado).
 
 ### Logs e erros
 
