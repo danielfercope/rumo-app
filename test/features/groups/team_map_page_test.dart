@@ -111,6 +111,7 @@ void main() {
     final map = tester.widget<GoogleMap>(find.byType(GoogleMap));
     expect(map.markers, isEmpty);
     expect(find.byKey(const ValueKey('membro-u1')), findsNothing);
+    expect(find.textContaining('Só aparece quem autorizou'), findsOneWidget);
     expect(map.initialCameraPosition.target, const LatLng(-26.4843, -49.0717));
   });
 

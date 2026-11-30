@@ -80,10 +80,13 @@ Requisitos do aplicativo, tirados das funcionalidades implementadas. Os fluxos d
 | ID | Requisito |
 |---|---|
 | RF42 | O administrador deve poder ligar e desligar o rastreamento de localização da organização. |
-| RF43 | Com o rastreamento ligado, o sistema deve registrar a posição do usuário a cada 5 minutos enquanto o app está aberto (posição atual e histórico). Não há coleta em segundo plano. |
+| RF43 | Com o rastreamento ligado **e autorizado pelo membro**, o sistema deve registrar a posição dele a cada 5 minutos enquanto o app está aberto (posição atual e histórico). Não há coleta em segundo plano. |
 | RF44 | O administrador deve ver a posição atual dos membros no **Mapa da Equipe**, com foto ou iniciais. |
 | RF45 | O administrador deve poder abrir o trajeto de um membro num dia (até 31 dias atrás), numa linha do tempo com os lugares onde ele esteve, por quanto tempo e quanto andou entre eles, e o trajeto no mapa. |
-| RF46 | Só o administrador de uma organização com rastreamento ligado deve ver a posição dos membros. A regra vale no banco, não só na tela. |
+| RF46 | Só o administrador de uma organização com rastreamento ligado deve ver a posição dos membros, e só de quem autorizou, a partir da autorização. A regra vale no banco, não só na tela. |
+| RF49 | Quando a organização liga o rastreamento, o sistema deve explicar a cada membro o que será coletado e quem vê, e pedir a autorização antes de coletar qualquer posição. Recusar não impede o uso do app. |
+| RF50 | O membro deve ver, na aba Organização, se está sendo rastreado, e poder autorizar ou retirar a autorização a qualquer momento. |
+| RF51 | O sistema deve registrar cada autorização, recusa e retirada com data, hora e versão do texto, e pedir nova autorização se o texto mudar. |
 
 ## Monitoramento
 

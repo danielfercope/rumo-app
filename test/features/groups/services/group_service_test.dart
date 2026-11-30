@@ -37,6 +37,43 @@ void main() {
     expect(params['p_name'], 'Vendas');
   });
 
+  test('listMyTrackingConsents fica com a decisão mais recente de cada grupo',
+      () async {
+    Map<String, dynamic> row(String group, bool aceito) => {
+          'group_id': group,
+          'user_id': 'u1',
+          'aceito': aceito,
+          'versao_termo': 1,
+          'registrado_em': '2026-11-29T12:00:00Z',
+        };
+    when(() => mockApiClient.get('tracking_consentimentos',
+            query: any(named: 'query')))
+        .thenAnswer(
+            (_) async => [row('g1', false), row('g2', true), row('g1', true)]);
+
+    final consents = await service.listMyTrackingConsents('u1');
+
+    expect(consents['g1']!.accepted, isFalse);
+    expect(consents['g2']!.accepted, isTrue);
+    final query = verify(() => mockApiClient.get('tracking_consentimentos',
+        query: captureAny(named: 'query'))).captured.single as Map;
+    expect(query['user_id'], 'eq.u1');
+    expect(query['order'], 'id.desc');
+  });
+
+  test('setTrackingConsent registra a decisão com a versão do texto', () async {
+    when(() => mockApiClient.rpc('set_tracking_consent', any()))
+        .thenAnswer((_) async => null);
+
+    await service.setTrackingConsent('g1', true);
+
+    final params =
+        verify(() => mockApiClient.rpc('set_tracking_consent', captureAny()))
+            .captured
+            .single as Map;
+    expect(params, {'p_group_id': 'g1', 'p_aceito': true, 'p_versao': 1});
+  });
+
   test('joinByHash chama join_group_by_hash com p_hash', () async {
     when(() => mockApiClient.rpc('join_group_by_hash', any())).thenAnswer(
       (_) async => {

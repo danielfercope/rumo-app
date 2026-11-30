@@ -140,6 +140,25 @@ void main() {
     });
   });
 
+  test('trocar de usuário reinicia o rastreamento com a nova conta', () async {
+    service.startForUser(_profile);
+    service.startForUser(const UserProfile(
+      id: 'uid-2',
+      email: 'c@d.com',
+      nome: 'Bia',
+      departamento: 'Gestão',
+      nivelAcesso: 'user',
+    ));
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    final points = verify(() => api.post('tracking_history', captureAny()))
+        .captured
+        .cast<Map<String, dynamic>>();
+    expect(points.map((p) => p['user_id']), ['uid-1', 'uid-2']);
+    expect(points.first['captured_at'], endsWith('Z'));
+  });
+
   test('após stop() é possível iniciar de novo', () async {
     service.startForUser(_profile);
     service.stop();

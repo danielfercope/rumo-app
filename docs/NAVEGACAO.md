@@ -49,6 +49,9 @@ flowchart TD
     MGMT -->|admin| INVITE[Convite: ver, copiar, regenerar]
     MGMT -->|admin| MEMBERS[Membros: promover/rebaixar]
     MGMT -->|admin, rastreamento ligado| TEAMMAP[Mapa da Equipe]
+    MGMT -->|rastreamento ligado| CONSENT[Autorização do rastreamento]
+    ORG -.->|rastreamento ligado, sem decisão<br/>abre sozinha| CONSENT
+    CONSENT --> PRIVACY
     TEAMMAP -->|toque no membro| HISTORY[Histórico do dia<br/>linha do tempo + trajeto]
     MGMT --> SWITCH[Trocar de organização]
     MGMT --> OTHER[Outras organizações:<br/>entrar com código · criar nova]
@@ -61,7 +64,7 @@ flowchart TD
 | **Radar** | Membro de organização com CRM | Mapa com clientes e leads no raio (pinos por prioridade e legenda), filtros, lista das mais próximas e o botão **+** de cadastro (com permissão) |
 | **Leads** | Membro de organização com CRM | Segmento **Buscar** (texto + filtros + Todos/Ativos/Ganhos) e segmento **Prioridades** (lista ordenada, com nota e motivos) |
 | **Perfil** | Todos | Dados da conta, organizações de que participa, Política de Privacidade e **Sair da conta** |
-| **Organização** | Todos | Sem organização: explica o bloqueio, cria uma ou entra com código. Com organização: membros, convite, rastreamento, Mapa da Equipe, integração com o CRM, trocar de organização e outras organizações. Membro comum vê "Aguardando o CRM" enquanto o admin não conecta |
+| **Organização** | Todos | Sem organização: explica o bloqueio, cria uma ou entra com código. Com organização: membros, **Minha localização** (se é rastreado e a autorização), convite, rastreamento, Mapa da Equipe, integração com o CRM, trocar de organização e outras organizações. Membro comum vê "Aguardando o CRM" enquanto o admin não conecta |
 
 ## Detalhes da empresa (modal)
 
@@ -84,6 +87,7 @@ Aberto pelo marcador do Radar ou por um resultado de Leads. De cima para baixo:
 | Filtros avançados | Radar | Tipo, UF, cidade, CNAE e raio. "Limpar Todos" volta ao padrão |
 | Cadastro de empresa | Radar (botão +) | 2 passos; bloqueia a mais de 2 km |
 | Conectar CRM | Organização (admin) ou logo após criar uma organização | 3 passos; a importação continua em segundo plano |
+| Autorização do rastreamento | Sozinha, quando falta a decisão do membro; ou Organização → Minha localização | Autorizar, não autorizar, retirar ou deixar para depois. Sem autorização nada é coletado |
 | Mapa da Equipe | Organização (admin, rastreamento ligado) | Google Maps ou OpenStreetMap |
 | Histórico do membro | Mapa da Equipe | Um dia por vez, até 31 dias atrás |
-| Política de Privacidade | Login ou Perfil | Mesmo texto do [`POLITICA_DE_PRIVACIDADE.md`](../POLITICA_DE_PRIVACIDADE.md) |
+| Política de Privacidade | Login, Perfil ou Autorização do rastreamento | Mesmo texto do [`POLITICA_DE_PRIVACIDADE.md`](../POLITICA_DE_PRIVACIDADE.md) |
