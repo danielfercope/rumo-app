@@ -16,7 +16,7 @@ O **Rumo** junta a carteira do CRM da organização, a localização do executiv
 | **Versão do app** | `1.1.1+3` (`pubspec.yaml`) |
 | **Branches** | Mudanças entram por PR na `dev`; a `main` recebe a `dev` quando ela está estável. **Produção acompanha a `main`** |
 
-> **Como avaliar:** uma conta nova só vê as abas **Organização** e **Perfil**. O mapa e os leads aparecem depois de entrar numa organização com CRM conectado (código de convite). Ver [Deploy e Instalação](https://github.com/danielfercope/rumo-app/wiki/Deploy) na Wiki.
+> **Como avaliar:** uma conta nova só vê as abas **Organização** e **Perfil**. O mapa e os leads aparecem depois de entrar numa organização com CRM conectado. O código de convite da organização de demonstração **não é publicado**: peça ao responsável pelo projeto, pelo contato da [Política de Privacidade](POLITICA_DE_PRIVACIDADE.md#8-contato). Ver [Deploy e Instalação](https://github.com/danielfercope/rumo-app/wiki/Deploy) na Wiki.
 
 ## Sumário
 
@@ -51,7 +51,7 @@ O **Rumo** junta a carteira do CRM da organização, a localização do executiv
 | **Detalhes da empresa** | Perfil do Google (capa, nota, telefone, site, aberto agora), **por que esta prioridade** (fatores a favor e contra, "vale a viagem?"), **oportunidade tributária**, dados públicos (Receita, vendas ao governo, economia do município), notas e contatos do CRM (ler e gravar) e **Traçar Rota** |
 | **Oportunidade tributária** | Onde a empresa provavelmente pagou imposto a mais: tese principal, confiança, período nos 5 anos recuperáveis, evidências, como abordar e perguntas para a visita. Regras determinísticas, sem IA ([detalhes](#diagnóstico-tributário)) |
 | **Cadastro de empresa** | 2 passos (CNPJ → responsável). Consulta a Receita (BrasilAPI), geocodifica, **só aceita a até 2 km da empresa**, põe na carteira como lead e leva o responsável ao CRM como contato |
-| **Equipe e rastreamento** | Com o rastreamento ligado pelo admin, o app grava a posição a cada 5 minutos enquanto está aberto. O admin vê o **Mapa da Equipe** e o **histórico do dia** de cada membro (até 31 dias) |
+| **Equipe e rastreamento** | Com o rastreamento ligado pelo admin **e autorizado por cada membro**, o app grava a posição a cada 5 minutos enquanto está aberto. O admin vê o **Mapa da Equipe** e o **histórico do dia** de cada membro (até 31 dias) |
 | **Fallback de mapa** | Sem Google Maps (sem chave ou chave rejeitada), o mapa troca sozinho para o OpenStreetMap |
 
 Autenticação por **e-mail/senha** e por **Google**, com o Firebase Auth. A lista completa de requisitos está em [`docs/REQUISITOS_FUNCIONAIS.md`](docs/REQUISITOS_FUNCIONAIS.md).
@@ -135,7 +135,7 @@ rumo-app/
 │   ├── app/              # FastAPI: main, config, schemas, services/, scripts/
 │   └── tests/            # pytest + respx
 ├── db/
-│   ├── schema/           # 001…020 *.sql — schema, RLS, funções, organizações, carteira, prioridade…
+│   ├── schema/           # 001…021 *.sql — schema, RLS, funções, organizações, carteira, prioridade…
 │   ├── tests/            # isolation_test.sql (isolamento entre organizações)
 │   ├── ops/              # operações manuais: criar organização, associar base antiga
 │   └── seed/             # seed_companies.py (empresas fictícias)
@@ -151,7 +151,7 @@ rumo-app/
 ├── Dockerfile · nginx.conf      # Flutter Web em nginx (local)
 ├── Makefile                     # atalhos (run, db-up, migrate, test-db, deploy…)
 ├── POLITICA_DE_PRIVACIDADE.md
-└── .github/workflows/ci.yml
+└── .github/workflows/        # ci.yml (testes e análise) · deploy.yml (publicação manual)
 ```
 
 ---
@@ -244,7 +244,9 @@ graph TD
 
     ACTIVE --> ENRICH
     ACTIVE --> DIAG
-    GROUPS --> TRACKING
+    GROUPS --> SHOULD[shouldTrackProvider]
+    CONSENT[myTrackingConsentsProvider] --> SHOULD
+    SHOULD --> TRACKING
 ```
 
 ### Navegação
@@ -274,6 +276,7 @@ flowchart TD
     ONB -->|criou| WIZ[Conectar CRM]
     ORG -->|admin| WIZ
     ORG -->|admin, rastreamento ligado| TEAM[Mapa da Equipe] --> HIST[Histórico do dia]
+    ORG -->|rastreamento ligado| CONSENT[Autorização do rastreamento]
 ```
 
 O mapa completo de telas, com o que cada aba mostra e a ordem das seções dos detalhes, está em [`docs/NAVEGACAO.md`](docs/NAVEGACAO.md).
@@ -329,7 +332,9 @@ Ao salvar, `register_company` cria a empresa no catálogo (sem sobrescrever uma 
 
 ### Equipe e rastreamento
 
-- O **admin** liga o rastreamento da organização. Com ele ligado, `TrackingService` grava a posição a cada **5 minutos** enquanto o app está aberto (`tracking_equipe` = posição atual com a foto da conta Google, `tracking_history` = histórico). Falhas de GPS ou rede são silenciosas.
+- O **admin** liga o rastreamento da organização, mas **nada é coletado sem o aceite de cada membro** (LGPD). O `TrackingGate`, que envolve o app logado, abre a `TrackingConsentPage` para quem ainda não decidiu; a aba Organização tem a seção **Minha localização**, onde se vê a situação, autoriza ou retira a autorização. Cada decisão vira uma linha em `tracking_consentimentos` com data e versão do texto (`kTrackingTermsVersion`: suba o número se mudar o que é coletado ou quem vê).
+- Com aceite, `TrackingService` grava a posição a cada **5 minutos** enquanto o app está aberto (`tracking_equipe` = posição atual com a foto da conta Google, `tracking_history` = histórico) e para ao sair da conta. Falhas de GPS ou rede são silenciosas.
+- O **banco** repete a regra (`021`): sem aceite recusa a gravação; o admin só lê o que foi coletado depois do aceite dado à organização dele; a hora do ponto é carimbada pelo servidor.
 - Só o **admin de uma organização com rastreamento ligado** vê a posição dos membros, no **Mapa da Equipe** (foto ou iniciais), com a lista dos membros embaixo do mapa. Tocar num membro (no mapa ou na lista) abre o **histórico do dia** (`list_group_tracking_history`, até 31 dias): linha do tempo dos lugares, por quanto tempo e quanto andou, e o trajeto no mapa. A regra vale no banco.
 - Não há localização em segundo plano: nem `ACCESS_BACKGROUND_LOCATION` no Android, nem `NSLocationAlways*` no iOS.
 
@@ -499,6 +504,7 @@ PostgreSQL + PostGIS, exposto pelo PostgREST. O schema fica em `db/schema/*.sql`
 | `018_enriquecimento_cache.sql` | Cache das fontes públicas |
 | `019_organizacao_exige_crm.sql` | Busca e cadastro exigem organização com CRM (`group_has_crm`) |
 | `020_teses_tributarias.sql` | Catálogo do diagnóstico tributário |
+| `021_consentimento_rastreamento.sql` | Aceite do membro para o rastreamento; gravação e leitura só com aceite |
 
 > **Atenção:** o Postgres só aplica esses arquivos sozinho em **banco vazio**. Num banco existente (produção), um arquivo novo precisa ser aplicado à mão. Migração com tabela ou coluna nova deve terminar com `NOTIFY pgrst, 'reload schema';`, senão o PostgREST só enxerga a mudança depois de reiniciar.
 
@@ -601,6 +607,7 @@ erDiagram
 | `enriquecimento_cache` | Cache das fontes públicas: `(fonte, chave)` → `dados`. Chave = CNPJ ou código IBGE do município (só `crm_sync`) |
 | `teses_tributarias` (+ `_perguntas`, `_cnaes`) | Catálogo do diagnóstico tributário (só `crm_sync`) |
 | `tracking_equipe` · `tracking_history` | Posição atual (com `foto_url`) e histórico de cada usuário |
+| `tracking_consentimentos` | Decisões de cada membro sobre o rastreamento, por organização (só acrescenta; vale a mais recente) |
 | `crm_sync_state` · `crm_sync_pending` | Controle do sync legado (desligado) |
 
 ### Papéis e segurança (RLS)
@@ -618,7 +625,8 @@ erDiagram
 | `companies` e satélites | Empresas da carteira das suas organizações | Nenhuma direta (só `register_company`) |
 | `carteira_empresas`, `crm_conexoes` (sem o token), `sincronizacoes` | Organizações de que é membro | Nenhuma |
 | `groups`, `group_members` | Só organizações de que é membro | Nenhuma direta (RPCs `SECURITY DEFINER`) |
-| `tracking_equipe`, `tracking_history` | A própria linha, ou — para admin — membros de uma organização em comum **com rastreamento ligado** | Só a própria linha |
+| `tracking_equipe`, `tracking_history` | A própria linha, ou — para admin — membros de uma organização em comum **com rastreamento ligado**, só o que veio **depois do aceite** | Só a própria linha, e só com aceite |
+| `tracking_consentimentos` | Só as próprias decisões | Nenhuma direta (só `set_tracking_consent`) |
 | Prioridade, cache, teses, controle do sync | Nenhuma | Nenhuma |
 
 ### Funções (RPCs)
@@ -634,6 +642,7 @@ erDiagram
 | `get_group_invite` · `regenerate_group_invite` | Só admin: lê / gera um novo código |
 | `set_member_role` | Muda o papel; impede deixar a organização sem admin |
 | `set_group_tracking` | Liga ou desliga o rastreamento |
+| `set_tracking_consent` | Registra o aceite, a recusa ou a retirada do próprio usuário numa organização |
 | `list_group_members` | Membros com nome e e-mail |
 | `list_group_tracking` · `list_group_tracking_history` | Posições da equipe · trajeto de um membro (só admin, com rastreamento ligado, máx. 31 dias) |
 | `auth_uid`, `can_add_company`, `is_group_member`, `is_group_admin`, `can_view_tracking`, `company_in_my_orgs`, `group_has_crm` | Auxiliares das policies |
@@ -820,6 +829,8 @@ aws cloudformation deploy --region us-east-1 --template-file infra/aws/artifacts
 
 Disparo manual em **Actions → Deploy → Run workflow**, na `main`, escolhendo `tudo`, `backend`, `web` ou `apk`. O workflow roda o CI inteiro e só então publica: primeiro o backend (esperando o comando na EC2 e conferindo `/backend/health`), depois site e APK, montados no runner. Infraestrutura e migrações de banco **não** passam por ele.
 
+> **Versão com migração nova:** não use `tudo`, que publica o site e o APK sem esperar a migração. Rode `backend` (leva o arquivo para a EC2), [aplique a migração](#migrações-em-produção) e só então rode `web` e `apk`.
+
 Configuração (uma vez):
 
 1. Criar a role que o GitHub assume por OIDC, sem chave de acesso guardada (stack separada, não mexe na instância):
@@ -885,7 +896,19 @@ Arquivos novos em `db/schema/` **não são aplicados sozinhos** num banco existe
 | `infra/scripts/enable_carteira_sync.sh` | `migrate` → `make deploy` → `config` (garante `CRM_TOKEN_ENCRYPTION_KEY` e `GEOCODING_API_KEY` no Secrets Manager; a chave de cifra é gerada **uma vez**, nunca sobrescrita) → `enable` → `status` | `008`–`014` |
 | `infra/scripts/isolate_organizations.sh` | `make deploy` → `migrate` → `create-org` (opcional) → `legacy <uuid>` (`COUNT_ONLY=1` só conta) → `config` (desliga o sync legado) → `verify` (só leitura: usuário sem organização vê 0 empresas) | `015`, `019` |
 
-`016`, `017`, `018` e `020` ainda são aplicadas à mão (`psql` na EC2, via SSM). Atenção: **o app antigo deixa de funcionar** quando a `015` entra (a busca passa a exigir organização), então publique o app novo logo em seguida. Sem o passo `legacy`, a base antiga fica invisível para todos (nada é apagado).
+`016`, `017`, `018`, `020` e `021` não têm script: são aplicadas à mão (`psql` na EC2, via SSM). Depois que o backend já está na versão que traz o arquivo:
+
+```bash
+aws ssm send-command --region us-east-1 --instance-ids <id> --document-name AWS-RunShellScript \
+  --parameters 'commands=["cd /opt/rumo-app && docker compose -f docker-compose.backend.yml -f docker-compose.prod.yml --env-file infra/.env exec -T db psql -U postgres -d rumo -v ON_ERROR_STOP=1 -1 < db/schema/<arquivo>.sql"]' \
+  --query Command.CommandId --output text
+aws ssm get-command-invocation --region us-east-1 --instance-id <id> --command-id <command-id> \
+  --query '[Status,StandardErrorContent]' --output text    # esperado: Success
+```
+
+O `-1` roda o arquivo numa única transação: se algo falhar, nada é aplicado. A `021` (aplicada em produção em 29/11/2026) precisa entrar **antes** do app que pede o aceite, senão ele não rastreia ninguém; com ela, versões antigas do app param de gravar a posição.
+
+Atenção: **o app antigo deixa de funcionar** quando a `015` entra (a busca passa a exigir organização), então publique o app novo logo em seguida. Sem o passo `legacy`, a base antiga fica invisível para todos (nada é apagado).
 
 ### Logs e erros
 

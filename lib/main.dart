@@ -15,6 +15,7 @@ import 'features/leads/leads_page.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/groups/presentation/groups_home_page.dart';
 import 'features/groups/presentation/organization_gate.dart';
+import 'features/groups/presentation/tracking_gate.dart';
 import 'features/groups/providers/group_provider.dart';
 import 'features/map/radar_page.dart';
 
@@ -83,7 +84,8 @@ class RumoApp extends ConsumerWidget {
         data: (user) {
           if (user != null) {
             // sem organização, só Perfil e Organização (sem mapa nem busca)
-            return const OrganizationGate(child: MainNavigation());
+            return const OrganizationGate(
+                child: TrackingGate(child: MainNavigation()));
           }
           return const LoginPage();
         },

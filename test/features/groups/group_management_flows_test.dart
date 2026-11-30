@@ -59,6 +59,10 @@ void main() {
     List<Override> extra = const [],
   }) async {
     final list = groups ?? [mine(makeGroup('g1', 'Agro Sul'), 'admin')];
+    // tela alta: as seções de gestão ficam todas construídas e tocáveis
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(
       overrides: [
         groupServiceProvider.overrideWithValue(service),

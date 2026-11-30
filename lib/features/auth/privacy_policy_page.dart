@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
+import 'widgets/simple_markdown.dart';
+
 class PrivacyPolicyPage extends StatelessWidget {
   const PrivacyPolicyPage({super.key});
 
@@ -19,10 +21,7 @@ class PrivacyPolicyPage extends StatelessWidget {
             }
             return SingleChildScrollView(
               padding: const EdgeInsets.all(20),
-              child: Text(
-                snapshot.data!,
-                style: const TextStyle(fontSize: 14, height: 1.4),
-              ),
+              child: SimpleMarkdown(snapshot.data!),
             );
           },
         ),

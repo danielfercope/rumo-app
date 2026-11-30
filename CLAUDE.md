@@ -88,7 +88,9 @@ lib/
     │
     ├── groups/presentation/
     │   ├── organization_gate.dart     # espera a lista de organizações; abre o assistente do CRM após criar uma
-    │   └── group_onboarding_view.dart # aba Organização sem organização: explica o bloqueio, cria uma (+ CRM) ou entra com o código
+    │   ├── group_onboarding_view.dart # aba Organização sem organização: explica o bloqueio, cria uma (+ CRM) ou entra com o código
+    │   ├── tracking_gate.dart         # envolve o app logado: pede o aceite do rastreamento e liga/desliga o TrackingService
+    │   └── tracking_consent_page.dart # o que é coletado e quem vê; autorizar, recusar ou retirar
     │
     ├── enrichment/                    # Dados públicos nos detalhes da empresa (Receita, compras públicas,
     │   │                              # economia do município, Google) — um bloco por fonte, cada um carrega sozinho
@@ -155,7 +157,9 @@ graph TD
     REPO --> LEADS
     SEARCH_Q --> LEADS
 
-    PROFILE --> TRACKING
+    PROFILE --> SHOULD[shouldTrackProvider]
+    CONSENT[myTrackingConsentsProvider<br/>FutureProvider] --> SHOULD
+    SHOULD --> TRACKING
 
     style AUTH fill:#c8e6c9
     style CTRL fill:#c8e6c9
@@ -244,6 +248,7 @@ Self-hospedado — PostgreSQL + PostGIS, exposto via PostgREST (`db/schema/*.sql
 | `profiles` | Perfis de usuário (`id` = UID do Firebase; nome, departamento, nivel_acesso) |
 | `tracking_equipe` | Posição atual de cada usuário (upsert por `user_id`), com `foto_url` (URL da foto da conta Google, mandada pelo app; o Mapa da Equipe mostra a foto ou as iniciais) |
 | `tracking_history` | Histórico de localizações (append-only, 1 ponto a cada 5 min por usuário). O admin lê o trajeto de um membro por dia via RPC `list_group_tracking_history` (`016_tracking_history.sql`; só admin do grupo, com `tracking_enabled`, máx. 31 dias) — tela `TrackingHistoryPage`, aberta ao tocar num membro do Mapa da Equipe. **Em produção a `016` precisa ser aplicada à mão** |
+| `tracking_consentimentos` | Aceite/recusa/retirada do membro por organização, append-only (`021_consentimento_rastreamento.sql`, RPC `set_tracking_consent`; vale a linha mais recente). Sem aceite o banco recusa a gravação em `tracking_equipe`/`tracking_history` e o admin não lê nada; o admin só vê o que veio depois do aceite; a hora do ponto é a do servidor. No app, `kTrackingTermsVersion` pede novo aceite quando o texto muda. Aplicada em produção em 29/11/2026; em qualquer base existente, aplicar à mão **antes** de publicar o app que depende dela |
 | `crm_sync_state` | Marca d'água da sincronização CRM → banco (maior ID de empresa do CRM já processado) |
 | `crm_sync_pending` | Empresas do CRM que falharam no ETL e aguardam nova tentativa (com backoff) |
 | `carteira_empresas` | Relação de uma organização (`groups`) com cada empresa: `status` cliente/lead/perdido, `origem` crm/manual (`009_carteira.sql`). **É o que dá visibilidade**: empresa sem linha aqui é invisível pra todo usuário |
@@ -475,7 +480,7 @@ em branco). O script é `infra/scripts/deploy_frontend.sh`.
 **Pipeline**: `.github/workflows/ci.yml` (app, backend com mínimo de 75% de cobertura, `make test-db`
 e SonarCloud de `lib/` + `backend/app`) roda em push na `main`/`dev` e em PRs. `deploy.yml` publica em
 produção só por disparo manual na `main`, depois do CI, assumindo por OIDC a role de
-`infra/aws/github-deploy-stack.yaml`; infra e migrações ficam fora dele. Secrets e variáveis: README.
+`infra/aws/github-deploy-stack.yaml`; infra e migrações ficam fora dele — com migração nova, rode o alvo `backend`, aplique a migração e só então `web`/`apk` (não `tudo`). Secrets e variáveis: README.
 
 Ordem pra subir uma versão: **merge na `main`** (PR `dev` → `main`) → `make deploy` (atualiza o Caddy/backend na EC2) →
 `make deploy-web` e/ou `make deploy-apk`.

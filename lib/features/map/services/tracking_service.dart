@@ -9,13 +9,17 @@ class TrackingService {
   Timer? _timer;
   bool _running = false;
   String? _photoUrl;
+  String? _userId;
 
   TrackingService(this._apiClient);
 
   void startForUser(UserProfile profile, {String? photoUrl}) {
     _photoUrl = photoUrl;
+    // trocou de conta sem parar: o timer antigo gravaria como a outra pessoa
+    if (_running && _userId != profile.id) stop();
     if (_running) return;
     _running = true;
+    _userId = profile.id;
     _save(profile);
     _timer = Timer.periodic(const Duration(minutes: 5), (_) => _save(profile));
   }
@@ -32,7 +36,9 @@ class TrackingService {
         locationSettings:
             const LocationSettings(accuracy: LocationAccuracy.high),
       );
-      final now = DateTime.now().toIso8601String();
+      // em UTC: sem o fuso, o banco leria a hora local como UTC (o servidor
+      // carimba a própria hora a partir da 021)
+      final now = DateTime.now().toUtc().toIso8601String();
 
       await Future.wait([
         _apiClient.upsert(

@@ -33,7 +33,7 @@ Executivos de vendas externas decidem que empresa visitar olhando planilhas e o 
 | US10 | Como pré-vendas, quero cadastrar uma empresa que encontrei na rua só com o CNPJ, para não digitar dados que já são públicos. | RF37, RF38, RF40 |
 | US11 | Como executivo, quero buscar uma empresa da carteira pelo nome ou CNPJ, mesmo longe dela. | RF25, RF26 |
 | US12 | Como gestor de uma equipe CLT, quero ver onde a equipe está e o trajeto do dia, para acompanhar a cobertura do território. | RF42–RF46 |
-| US13 | Como usuário, quero saber que dados o app coleta e se estou sendo rastreado. | RF06, RF43 |
+| US13 | Como usuário, quero saber que dados o app coleta, decidir se autorizo o rastreamento e poder voltar atrás. | RF06, RF43, RF49–RF51 |
 
 ---
 
@@ -100,11 +100,12 @@ A rubrica do Portfólio pede ao menos três fluxos completos que mostrem o valor
 
 ### Fluxo 4 (complementar) — Gestor acompanha a equipe
 
-**Ator:** administrador. **Pré-condição:** equipe ciente e de acordo com o rastreamento (ver Política de Privacidade).
+**Atores:** administrador e membros.
 
 1. Em **Organização → Rastreamento de localização**, liga o rastreamento (RF42).
-2. Com o app aberto, cada membro passa a registrar a posição a cada 5 minutos (RF43).
-3. O administrador abre **Ver mapa da equipe** e vê cada membro com foto ou iniciais (RF44).
-4. Toca num membro e vê a linha do tempo do dia: onde esteve, por quanto tempo, quanto andou e o trajeto no mapa. Pode voltar até 31 dias (RF45).
+2. Cada membro (o administrador também) vê a explicação do que será coletado e escolhe **Autorizar rastreamento** ou **Não autorizar** (RF49). Pode mudar a escolha em **Organização → Minha localização** (RF50).
+3. Com o app aberto, quem autorizou passa a registrar a posição a cada 5 minutos (RF43).
+4. O administrador abre **Ver mapa da equipe** e vê quem autorizou, com foto ou iniciais (RF44, RF46).
+5. Toca num membro e vê a linha do tempo do dia: onde esteve, por quanto tempo, quanto andou e o trajeto no mapa. Pode voltar até 31 dias (RF45).
 
-**Valor demonstrado:** o gestor vê a cobertura do território sem pedir relatório, e a escolha de rastrear fica com ele, por organização.
+**Valor demonstrado:** o gestor vê a cobertura do território sem pedir relatório, e a organização liga o rastreamento, mas cada pessoa sabe e autoriza o que é coletado.
