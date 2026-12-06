@@ -171,6 +171,26 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('empresa sem segmento não mostra "N/A"', (tester) async {
+    repo.companies = [
+      buildCompany(id: 'a', fantasyName: 'Sem Segmento', segment: null)
+        ..distance = 1.0,
+      buildCompany(id: 'b', fantasyName: 'Segmento Vazio', segment: ' ')
+        ..distance = 2.0,
+    ];
+    await pumpRadar(tester);
+
+    expect(find.text('Sem Segmento'), findsOneWidget);
+    expect(find.text('N/A'), findsNothing);
+    final snippets = {
+      for (final m in map(tester).markers)
+        m.markerId.value: m.infoWindow.snippet
+    };
+    expect(snippets['a'], 'CNAE: 4712-1/00');
+    expect(snippets['b'], 'CNAE: 4712-1/00');
+    await finish(tester);
+  });
+
   testWidgets('erro ao buscar empresas mostra o aviso', (tester) async {
     repo.error = Exception('rede');
     await pumpRadar(tester);
