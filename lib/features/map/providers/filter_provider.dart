@@ -2,11 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../groups/providers/group_provider.dart';
 import '../data/company_repository.dart';
 
-/// Raio da busca no mapa: de 1 a 100 km (mais que isso deixa de ser "perto"),
-/// com atalhos pros valores mais usados.
+/// Raio da busca no mapa: de 1 a 500 km (500 serve pra ver a carteira de uma
+/// região inteira), com atalhos pros valores mais usados.
 const double minRadiusKm = 1;
-const double maxRadiusKm = 100;
-const List<double> radiusPresetsKm = [5, 10, 30, 100];
+const double maxRadiusKm = 500;
+const List<double> radiusPresetsKm = [5, 10, 30, 100, 500];
 
 class MapFilters {
   final String? segment;

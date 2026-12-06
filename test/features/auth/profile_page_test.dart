@@ -80,7 +80,9 @@ void main() {
 
     expect(find.text('Daniel Cope'), findsOneWidget);
     expect(find.text('daniel@x.com'), findsWidgets);
-    expect(find.text('Pré-vendas'), findsOneWidget);
+    // o departamento não aparece mais no perfil
+    expect(find.text('Departamento'), findsNothing);
+    expect(find.text('Pré-vendas'), findsNothing);
     expect(find.text('Usuário'), findsOneWidget);
     expect(find.text('Permitido'), findsOneWidget); // Pré-vendas pode cadastrar
     expect(find.text('Agro Sul'), findsOneWidget);
@@ -88,13 +90,11 @@ void main() {
     expect(find.text('DC'), findsOneWidget); // avatar com iniciais
   });
 
-  testWidgets('administrador: rótulo próprio e departamento vazio vira traço',
-      (tester) async {
+  testWidgets('administrador: rótulo próprio', (tester) async {
     await pump(tester,
         profileFuture: () async => profile(nivel: 'admin', departamento: ''));
 
     expect(find.text('Administrador'), findsOneWidget);
-    expect(find.text('—'), findsOneWidget);
     expect(
         find.text('Permitido'), findsOneWidget); // admin sempre pode cadastrar
   });

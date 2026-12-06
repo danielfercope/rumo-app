@@ -71,7 +71,7 @@ void main() {
     // produto saiu: não faz mais sentido filtrar por ele, mesmo que o
     // servidor ainda mande opções
     expect(find.text('Produto'), findsNothing);
-    for (final km in ['5 km', '10 km', '30 km', '100 km']) {
+    for (final km in ['5 km', '10 km', '30 km', '100 km', '500 km']) {
       expect(find.text(km), findsWidgets);
     }
   });
@@ -91,22 +91,27 @@ void main() {
     expect(find.text('Estado (UF)'), findsOneWidget);
   });
 
-  testWidgets('atalhos de raio e limite de 100 km', (tester) async {
+  testWidgets('atalhos de raio e limite de 500 km', (tester) async {
     await pumpModal(tester);
+
+    await tester.tap(find.byKey(const ValueKey('raio-500')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CupertinoSlider>(find.byType(CupertinoSlider)).value,
+        500);
 
     await tester.tap(find.byKey(const ValueKey('raio-30')));
     await tester.pumpAndSettle();
     final slider = tester.widget<CupertinoSlider>(find.byType(CupertinoSlider));
-    expect(slider.max, 100);
+    expect(slider.max, 500);
     expect(slider.value, 30);
 
     await tester.tap(find.text('Aplicar'));
     await tester.pumpAndSettle();
     expect(container.read(mapFiltersProvider).radius, 30);
 
-    // nada passa de 100 km, mesmo vindo de fora da tela
+    // nada passa de 500 km, mesmo vindo de fora da tela
     container.read(mapFiltersProvider.notifier).setRadius(15000);
-    expect(container.read(mapFiltersProvider).radius, 100);
+    expect(container.read(mapFiltersProvider).radius, 500);
   });
 
   testWidgets('mostra erro quando as opções não carregam', (tester) async {

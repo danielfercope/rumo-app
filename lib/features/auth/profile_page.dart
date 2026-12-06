@@ -70,13 +70,6 @@ class ProfilePage extends ConsumerWidget {
                       value: profile.email.isEmpty ? '—' : profile.email,
                     ),
                     _InfoTile(
-                      icon: CupertinoIcons.briefcase,
-                      label: 'Departamento',
-                      value: profile.departamento.isEmpty
-                          ? '—'
-                          : profile.departamento,
-                    ),
-                    _InfoTile(
                       icon: CupertinoIcons.shield,
                       label: 'Nível de acesso',
                       value: _accessLabel(profile.nivelAcesso),
