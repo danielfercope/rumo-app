@@ -490,8 +490,7 @@ class _RadarPageState extends ConsumerState<RadarPage> {
                   consumeTapEvents: true,
                   infoWindow: InfoWindow(
                     title: company.displayName,
-                    snippet: company.segment ??
-                        'CNAE: ${company.cnaePrincipal ?? "N/A"}',
+                    snippet: _markerSnippet(company),
                     onTap: () => _showCompanyDetails(company),
                   ),
                   onTap: () => _handleMarkerTap(company),
@@ -824,13 +823,14 @@ class _RadarPageState extends ConsumerState<RadarPage> {
                                       color: CupertinoColors.black),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis),
-                              Text(company.segment ?? 'N/A',
-                                  style: const TextStyle(
-                                      fontSize: 8,
-                                      color: CupertinoColors.activeBlue,
-                                      fontWeight: FontWeight.w500),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis),
+                              if (_hasText(company.segment))
+                                Text(company.segment!,
+                                    style: const TextStyle(
+                                        fontSize: 8,
+                                        color: CupertinoColors.activeBlue,
+                                        fontWeight: FontWeight.w500),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis),
                               const SizedBox(height: 2),
                               Text('${company.distance?.toStringAsFixed(1)}km',
                                   style: const TextStyle(
@@ -850,4 +850,14 @@ class _RadarPageState extends ConsumerState<RadarPage> {
       ],
     );
   }
+}
+
+bool _hasText(String? v) => v != null && v.trim().isNotEmpty;
+
+/// Linha de baixo do balão do marcador: o segmento, ou o CNAE; sem nenhum dos
+/// dois, nada (em vez de "N/A").
+String? _markerSnippet(Company company) {
+  if (_hasText(company.segment)) return company.segment;
+  if (_hasText(company.cnaePrincipal)) return 'CNAE: ${company.cnaePrincipal}';
+  return null;
 }
